@@ -9,7 +9,7 @@ export class Lighting{
   const grid=this.volume,D=this.data
   grid.fill(0)
   const factor=32/g.count
-  for(let k=0;k<p.length;k+=4)grid[cell(p[k],p[k+1],p[k+2])]+=factor
+  for(let k=0;k<p.length;k+=4)if((k>>2)%N<=g.cut[k>>8]*63+1&&!(g.attrs[4*(k>>8)]>1.5&&(k>>2)%4||g.tie>2&&(k>>2)%2))grid[cell(p[k],p[k+1],p[k+2])]+=factor
   const [a,b,c]=unit(V[0]+L[0],V[1]+L[1],V[2]+L[2])
   const [A,B,C]=unit(V[0]*.37-L[0],V[1]*.37-.26,V[2]*.37-L[2])
   for(let k=0;k<p.length;k+=4){

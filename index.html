@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#201e1e">
-<title>Silk 3.5.1 – Симулятор волос</title>
+<title>Silk 3.7 – Симулятор волос</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23201E1E' rx='10'/%3E%3Cpath d='M9 29Q20 9 31 10M8 34Q22 14 33 15M14 35Q22 25 31 21' fill='none' stroke='%23e4c3a2' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -19,6 +19,7 @@
 <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a8.8 8.8 0 1 1 1 7"/></symbol>
 <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
 <symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6"/></symbol>
 <symbol id="camera" viewBox="0 0 24 24"><path d="M8.1 6.5 9.5 4h5l1.4 2.5H20a2 2 0 0 1 2 2v9.2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2z"/><circle cx="12" cy="12.8" r="4"/></symbol>
 <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.3 12 13.7M12 17v.05"/></symbol>
 <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -31,6 +32,8 @@
 <symbol id="headIcon" viewBox="0 0 24 24"><path d="M7.5 21v-3.5a8.6 8.6 0 1 1 12-8L22 14h-3v2a2 2 0 0 1-2 2h-3v3M2 14l-1 3 3-1M1 17l5-5m9-2h1"/></symbol>
 <symbol id="waterIcon" viewBox="0 0 24 24"><path d="M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z M8.5 14a3.6 3.6 0 0 0 3.5 3.5"/></symbol>
 <symbol id="dryerIcon" viewBox="0 0 24 24"><path d="M7 3.5a5.5 5.5 0 0 0 0 11L17 12V6L7 3.5Zm2 11 1.5 6H14l-2-7M20 6h2m-2 3h3m-3 3h2"/><circle cx="7" cy="9" r="2.1"/></symbol>
+<symbol id="scissorsIcon" viewBox="0 0 24 24"><circle cx="6" cy="6.2" r="2.9"/><circle cx="6" cy="17.8" r="2.9"/><path d="M8.4 7.8 21 17.2M8.4 16.2 21 6.8"/></symbol>
+<symbol id="paintIcon" viewBox="0 0 24 24"><path d="M14.5 13.5 21 4.6a1.2 1.2 0 0 0-1.7-1.7l-8.8 6.6M10.5 9.5l4 4M9.6 10.8c-2.9-.3-4.6 1.5-4.9 4-.2 1.9-1.2 2.7-2.7 3.1 2.2 2.7 9.7 3.2 11.2-3.1"/></symbol>
 <symbol id="pinIcon" viewBox="0 0 24 24"><path d="M4.2 15 15 4.2a3.4 3.4 0 0 1 4.8 4.8L9 19.8a3.4 3.4 0 0 1-4.8-4.8ZM7 17l9.8-9.8"/><circle cx="6" cy="17.5" r="2.6" fill="currentColor"/></symbol>
 </defs>
 </svg>
@@ -46,11 +49,12 @@
    <svg viewBox="0 0 44 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true">
     <path d="M3 30C4 13 27 19 30 3M2 37C8 21 32 27 36 6M5 42C16 29 37 34 41 13M12 45C26 37 38 39 42 23"/>
    </svg>
-   <span>Silk</span><em>Hair Studio <b>3.5.1</b></em>
+   <span>Silk</span><em>Hair Studio <b>3.7</b></em>
   </div>
   <section class="actions">
    <button id="info" class="round" aria-label="Как управлять" title="Как управлять"><svg class="icon"><use href="#help"/></svg></button>
    <button id="focus" class="round" aria-pressed="false" aria-label="Скрыть панель" title="Скрыть панель (F)"><svg class="icon"><use href="#expand"/></svg></button>
+   <button id="share" class="round" aria-label="Скопировать ссылку на образ" title="Скопировать ссылку на образ"><svg class="icon"><use href="#link"/></svg></button>
    <button id="photo" aria-label="Сохранить фото" title="Сохранить причёску в PNG"><svg class="icon"><use href="#camera"/></svg><span>Снимок</span></button>
   </section>
  </header>
@@ -65,6 +69,8 @@
    <button data-tool="5" aria-pressed="false" title="Распылить воду (6)"><svg class="icon"><use href="#waterIcon"/></svg>Вода</button>
    <button data-tool="6" aria-pressed="false" title="Сушить и уложить (7)"><svg class="icon"><use href="#dryerIcon"/></svg>Фен</button>
    <button data-tool="7" aria-pressed="false" title="Поставить или снять заколку (8)"><svg class="icon"><use href="#pinIcon"/></svg>Заколка</button>
+   <button data-tool="8" aria-pressed="false" title="Отрезать концы (9)"><svg class="icon"><use href="#scissorsIcon"/></svg>Ножницы</button>
+   <button data-tool="9" aria-pressed="false" title="Красить кистью (0)"><svg class="icon"><use href="#paintIcon"/></svg>Краска</button>
    <i></i>
    <button id="pauseBtn" class="round" title="Пауза (пробел)" aria-label="Пауза"><svg class="icon"><use href="#pause"/></svg></button>
   </div>
@@ -85,19 +91,31 @@
     <div class="row"><h2>Цвет волос</h2><span id="tintName"></span></div>
     <div id="swatches"></div>
    </div>
+   <div class="section" id="dyeing" hidden>
+    <div class="row"><h2>Краска</h2><span id="dyeName"></span></div>
+    <div id="dyes"></div>
+    <label><span class="row">Размер кисти<output for="dab"></output></span><input id="dab" type="range" min="8" max="60" value="20" data-unit=" мм"></label>
+    <div class="row action"><button id="dyeRoots">На корни</button><button id="dyeEnds">На концы</button><button id="washDye" disabled>Смыть всё</button></div>
+   </div>
+   <div class="section">
+    <div class="row"><h2>Чёлка</h2><button id="regrow" disabled>Вернуть длину</button></div>
+    <div id="bangs" class="choices"></div>
+   </div>
    <div class="sliders">
 <label><span class="row">Длина<output for="length"></output></span><input id="length" type="range" min="26" max="86" value="56" data-unit=" см"></label>
 <label><span class="row">Объём<output for="volume"></output></span><input id="volume" type="range" min="0" max="100" value="64" data-unit="%"></label>
 <label><span class="row">Завиток<output for="curl"></output></span><input id="curl" type="range" min="0" max="100" value="72" data-unit="%"></label>
 <label id="partControl"><span class="row">Пробор<output for="part"></output></span><input id="part" type="range" min="-100" max="100" value="0" data-unit="%"></label>
+<label><span class="row">Мелирование<output for="highlights"></output></span><input id="highlights" type="range" min="0" max="100" value="0" data-unit="%"></label>
+<label><span class="row">Пушинки<output for="flyaways"></output></span><input id="flyaways" type="range" min="0" max="100" value="35" data-unit="%"></label>
 <label><span class="row">Упругость<output for="spring"></output></span><input id="spring" type="range" min="0" max="100" value="51" data-unit="%"></label>
 <label><span class="row">Сила ветра<output for="wind"></output></span><input id="wind" type="range" min="0" max="100" value="0" data-unit="%"></label>
 
    </div>
   </section>
   <section id="styling" hidden>
-   <h2>Хвост</h2>
-   <div id="ties" class="choices"><button aria-pressed="true">Распустить</button><button aria-pressed="false">Низкий</button><button aria-pressed="false">Высокий</button></div>
+   <h2>Причёска</h2>
+   <div id="ties" class="choices"><button aria-pressed="true">Распустить</button><button aria-pressed="false">Низкий хвост</button><button aria-pressed="false">Высокий хвост</button><button aria-pressed="false">Коса</button><button aria-pressed="false">Две косы</button></div>
    <div class="section water">
     <div class="row"><h2>Влажность волос</h2><span id="wetValue">0%</span></div>
     <div id="moisture" aria-hidden="true"></div>
@@ -112,7 +130,7 @@
    <div class="section">
     <div class="row"><h2>Заколки</h2><span id="clipCount">0 / 5</span></div>
     <div class="row action"><button id="undoPin" disabled>Снять одну</button><button id="clearPins" disabled>Снять все</button></div>
-    <div class="history"><button id="undoStroke" title="Отменить последний штрих или изменение влажности (Z)" disabled>Отменить</button><button id="unstyle" title="Убрать следы расчёски и фена"><svg class="icon"><use href="#reset"/></svg>Сбросить укладку</button></div>
+    <div class="history"><button id="undoStroke" title="Отменить последний штрих, срез, краску или изменение влажности (Z)" disabled>Отменить</button><button id="unstyle" title="Убрать следы расчёски и фена"><svg class="icon"><use href="#reset"/></svg>Сбросить укладку</button></div>
    </div>
   </section>
   <section id="lighting" hidden>
@@ -144,9 +162,11 @@
  <div><svg class="icon"><use href="#headIcon"/></svg><p><b>Голова</b>Поверните или наклоните голову движением мыши. Отпустите, и модель плавно вернётся в исходную позу.</p></div>
  <div><svg class="icon"><use href="#waterIcon"/></svg><p><b>Вода</b>Задержите распылитель над прядью. Мокрые волосы темнеют и собираются в тонкие пучки. «Намочить» действует на всю голову.</p></div>
  <div><svg class="icon"><use href="#dryerIcon"/></svg><p><b>Фен</b>Зажмите и ведите по волосам. Стрелка показывает направление воздуха. Горячий поток лучше фиксирует изгиб влажных прядей.</p></div>
- <div><svg class="icon"><use href="#pinIcon"/></svg><p><b>Заколки и хвосты</b>Нажмите на прядь ниже виска. Повторное нажатие снимает заколку. Можно также нажать P, удерживая прядь «Захватом». Хвост выбирается в «Укладке».</p></div>
+ <div><svg class="icon"><use href="#pinIcon"/></svg><p><b>Заколки, хвосты и косы</b>Нажмите на прядь ниже виска. Повторное нажатие снимает заколку. Можно также нажать P, удерживая прядь «Захватом». Хвост или коса выбираются в «Укладке».</p></div>
+ <div><svg class="icon"><use href="#scissorsIcon"/></svg><p><b>Ножницы</b>Проведите поперёк прядей. Режется слой, обращённый к камере. Z отменяет срез, «Вернуть длину» отращивает всё сразу. Чёлка выбирается в «Волосах».</p></div>
+ <div><svg class="icon"><use href="#paintIcon"/></svg><p><b>Краска</b>Выберите цвет и ведите кистью по прядям. «На корни» и «На концы» красят всю голову с мягким переходом. Последний кружок смывает краску.</p></div>
  <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
- <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–8 &nbsp; Инструменты &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
+ <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–9, 0 &nbsp; Инструменты &nbsp; · &nbsp; [ ] &nbsp; Размер кисти &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
 </dialog>
 <script src="app.js"></script>
 </body></html>

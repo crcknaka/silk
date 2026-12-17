@@ -1,5 +1,6 @@
-import {N,V,abs,cos,dot,ease,hypot,max,min,mix,sat,sin,sqrt} from './base'
+import {N,V,abs,cos,dot,ease,exp,hypot,max,min,mix,sat,sin} from './base'
 import type {Groom} from './groom'
+import type {Piece} from './trim'
 import type {Frame} from './physics'
 export type Clip={centre:V,normal:V,along:V,indices:number[]}
 export type Settings={hold:number;heat:number;power:number}
@@ -18,15 +19,15 @@ export function worldPoint(p:V,f:Frame):V{
 // comb displacement and saturation. Wetting never changes segment lengths.
 export class Salon{
  // Bounded stroke history. Dynamic velocities continue to settle after undo.
- history:{memory:Float32Array,wet:Float32Array}[]=[]
+ history:{memory:Float32Array,wet:Float32Array,cut:Float32Array,tint:Uint8Array}[]=[]
  checkpoint(){
   if(this.history.length>=6)this.history.shift()
-  this.history.push({memory:this.memory.slice(),wet:this.g.wet.slice()})
+  this.history.push({memory:this.memory.slice(),wet:this.g.wet.slice(),cut:this.g.cut.slice(),tint:this.g.tint.slice()})
  }
  undo(){
   const item=this.history.pop()
   if(!item)return false
-  this.memory.set(item.memory);this.g.wet.set(item.wet);this.elapsed=0;this.sync()
+  this.memory.set(item.memory);this.g.wet.set(item.wet);this.g.cut.set(item.cut);this.g.tint.set(item.tint);this.elapsed=0;this.sync()
   return true
  }
  base:Float32Array;memory:Float32Array;damp:Float32Array
@@ -39,10 +40,13 @@ export class Salon{
   // Bundle targets share the centre of their lock, retaining some natural wave.
   const mean=new Float32Array(72*N*4)
   for(let k=0;k<R.length;k+=4){
+   if(g.attrs[4*(k/256|0)]>1.5)continue
    const q=k%mean.length
    mean[q]+=R[k];mean[q+2]+=R[k+2];mean[q+3]++
   }
+  // A braid keeps its weave and a fringe its line: water only clumps their fibres.
   for(let k=0;k<R.length;k+=4){
+   if(g.attrs[4*(k/256|0)]>1.5||g.tie>2)continue
    const q=k%mean.length,r=k-k%(N*4),j=(k/4)%64
    // Wetness can straighten free lengths without dragging short locks
    // through the ear toward a target on the other side of the shoulder.
@@ -64,7 +68,119 @@ export class Salon{
   }
   this.wetness=sum/wet.length
  }
+ // Lengths from the root to every node, for a haircut that outlives a new shape.
+ private reach(i:number,cut:number){
+  let s=0;const at=cut*(N-1)
+  for(let j=1;j<N;j++)s+=this.g.rest[(i*N+j)*4+3]*sat(at-j+1)
+  return s
+ }
+ private share(i:number,length:number){
+  let s=0
+  for(let j=1;j<N;j++){
+   const d=this.g.rest[(i*N+j)*4+3]
+   if(s+d>length)return max(18,j-1+(length-s)/d)/(N-1)
+   s+=d
+  }
+  return 1
+ }
+ get trimmed(){return this.g.cut.some(v=>v<1)}
+ get dyed(){for(let k=3;k<this.g.tint.length;k+=4)if(this.g.tint[k])return true;return false}
+ // True when the body stands between the point and the camera.
+ private hidden(x:number,y:number,z:number,V:V){
+  const S=this.g.shell
+  if(S)for(let d=18;d<420;d+=12){
+   const a=x+V[0]*d,b=y+V[1]*d,c=z+V[2]*d
+   if(abs(a)>236||b<0||b>955)break
+   const k=4*(Math.round(a/5+48)+97*Math.round(b/5))
+   if(S[k+2]&&c>S[k]+6&&c<S[k+1]-6)return true
+  }
+  return false
+ }
+ regrow(){this.g.cut.fill(1)}
+ // A stroke of the scissors from one screen point to another. It takes the layer
+ // that faces the camera, and returns the ends that fall.
+ snip(p:Float32Array,f:Frame,from:number[],to:number[]):Piece[]{
+  const {right:R,down:U,view:V}=f,g=this.g,hits:[number,number,number][]=[]
+  // Strokes overlap by a few millimetres: the hair sways between two events.
+  const l=hypot(to[0]-from[0],to[1]-from[1])||1,ex=(to[0]-from[0])*5/l,ey=(to[1]-from[1])*5/l
+  const a=[from[0]-ex,from[1]-ey],b=[to[0]+ex,to[1]+ey]
+  const sx=b[0]-a[0],sy=b[1]-a[1]
+  let nearest=-Infinity
+  for(let i=0;i<g.count;i++){
+   const last=min(N-1,Math.ceil(g.cut[i]*(N-1)))
+   let k=(i*N+17)*4,px=p[k]*R[0]+p[k+2]*R[2],py=p[k]*U[0]+p[k+1]*U[1]+p[k+2]*U[2]
+   for(let j=18;j<=last;j++){
+    k=(i*N+j)*4
+    const x=p[k]*R[0]+p[k+2]*R[2],y=p[k]*U[0]+p[k+1]*U[1]+p[k+2]*U[2],dx=x-px,dy=y-py
+    const det=dx*sy-dy*sx
+    if(abs(det)>1e-6){
+     const t=((a[0]-px)*sy-(a[1]-py)*sx)/det,u=((a[0]-px)*dy-(a[1]-py)*dx)/det
+     if(t>=0&&t<=1&&u>=0&&u<=1&&(j-1+t)/(N-1)<g.cut[i]-.004){
+      if(this.hidden(p[k],p[k+1],p[k+2],V))break
+      const depth=p[k]*V[0]+p[k+1]*V[1]+p[k+2]*V[2]
+      hits.push([i,(j-1+t)/(N-1),depth]);nearest=max(nearest,depth);break
+     }
+    }
+    px=x;py=y
+   }
+  }
+  const out:Piece[]=[]
+  for(const [i,t,depth] of hits){
+   if(depth<nearest-95)continue
+   const from=t*(N-1),to=g.cut[i]*(N-1),first=Math.ceil(from),n=Math.floor(to)-first+2
+   g.cut[i]=t
+   if(n<2)continue
+   const points=new Float32Array(n*3),tint=new Uint8Array(n*4),shade=new Float32Array(n)
+   for(let m=0;m<n;m++){
+    const at=m?first+m-1:from,j=min(N-2,at|0),u=at-j,k=(i*N+j)*4
+    for(let c=0;c<3;c++)points[m*3+c]=mix(p[k+c],p[k+4+c],u)
+    tint.set(g.tint.subarray(k,k+4),m*4);shade[m]=g.shade[i*N+j]
+   }
+   out.push({points,tint,shade,value:g.attrs[4*i+1]})
+  }
+  return out
+ }
+ // Lays dye over the node. Strength 0 in the colour washes it out instead.
+ private lay(i:number,colour:readonly number[]|null,k:number){
+  const t=this.g.tint,q=i*4,a=t[q+3]/255
+  if(!colour){t[q+3]=Math.floor(255*a*(1-k));return}
+  const next=a+(1-a)*k,w=next>0?min(1,k/next):0
+  for(let c=0;c<3;c++)t[q+c]=Math.round(mix(t[q+c],colour[c],w))
+  t[q+3]=Math.min(255,Math.ceil(255*next))
+ }
+ // Whole-head dye: 'roots', 'ends' or null to wash everything out.
+ tone(part:'roots'|'ends'|null,colour:readonly number[]|null){
+  const g=this.g
+  if(!part){g.tint.fill(0);return}
+  for(let i=0;i<g.count;i++){
+   // Every lock starts at its own height: a soft melt instead of a ruled line.
+   const shift=.09*Math.sin(i*2.399)+.05*Math.sin(i*5.13),fringe=g.attrs[4*i]>1.5
+   for(let j=0;j<N;j++){
+    const t=j/(N-1)/g.cut[i]
+    const k=part==='roots'?ease(fringe?.55:.40+shift,fringe?.2:.16+shift*.5,t):ease(fringe?.5:.42+shift,fringe?1:.86+shift*.5,t)
+    if(k>.01)this.lay(i*N+j,colour,k*.94)
+   }
+  }
+ }
+ dye(p:Float32Array,f:Frame,dt:number,colour:readonly number[]|null){
+  const {mouse:M,right:R,down:U,view:V,radius}=f,g=this.g
+  let depth=-1e5
+  const seen:[number,number,number][]=[]
+  for(let k=0,i=0;k<p.length;k+=4,i++){
+   const x=p[k],y=p[k+1],z=p[k+2],dx=x*R[0]+z*R[2]-M[0],dy=x*U[0]+y*U[1]+z*U[2]-M[1],d=(dx*dx+dy*dy)/(radius*radius)
+   if(d>1||(i%N)/(N-1)>g.cut[i/N|0]+.02)continue
+   if(this.hidden(x,y,z,V))continue
+   const q=x*V[0]+y*V[1]+z*V[2];seen.push([i,d,q]);depth=max(depth,q)
+  }
+  for(const [i,d,q] of seen)this.lay(i,colour,1-exp(-dt*11*(1-d)*ease(60,14,depth-q)))
+  return seen.length>0
+ }
  transfer(prev:Salon,keepShape:boolean){
+  for(let i=0;i<this.g.count;i++){
+   const source=i%prev.g.count,old=prev.g.cut[source],same=(prev.g.attrs[4*source]>1.5)===(this.g.attrs[4*i]>1.5)
+   if(old<1&&same)this.g.cut[i]=keepShape?old:this.share(i,prev.reach(source,old))
+   this.g.tint.set(prev.g.tint.subarray(source*N*4,(source+1)*N*4),i*N*4)
+  }
   for(let i=0;i<this.g.count;i++){
    const source=i%prev.g.count
    this.g.wet.set(prev.g.wet.subarray(source*N,(source+1)*N),i*N)
@@ -99,7 +215,7 @@ export class Salon{
   const candidates:number[]=[]
   let nearest=-Infinity,closest=Infinity,k0=-1
   for(let id=0;id<this.g.count;id++){
-   if(this.g.pins[4*id])continue
+   if(this.g.pins[4*id]||this.g.attrs[4*id]>1.5)continue
    let d=32*32,chosen=-1,depth=0
    for(let j=16;j<N;j++){
     const k=(id*N+j)*4,x=p[k],y=p[k+1],z=p[k+2]
@@ -172,7 +288,7 @@ export class Salon{
    const was=wet[i]
    if(fan)wet[i]=max(0,was-gain*(.26+2.35*settings.heat)*settings.power)
    if(j<16)continue
-   const root=ease(15,27,j)
+   const root=ease(15,27,j)*(this.g.tie>2?.2:this.g.attrs[4*(i/N|0)]>1.5?.3:1)
    const combing=comb?min(15,speed*1.25)*impact*settings.hold*root:0
    const set=fan?(was-wet[i])*settings.heat*.73*root:0
    for(let c=0;c<3;c++){

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 const here=fileURLToPath(new URL('.',import.meta.url))
-const src=['base','model','groom','physics','light','software','life','salon','contact','jewels'].map(s=>'export * from "./src/'+s+'"').join('\n')
+const src=['embedded','base','model','groom','physics','light','software','life','salon','contact','jewels','trim'].map(s=>'export * from "./src/'+s+'"').join('\n')
 const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',target:'es2022',write:false,loader:{'.bin':'binary','.webp':'binary'}})
 const lib={exports:{}}
 new Function('module',bundled.outputFiles[0].text)(lib)
@@ -267,4 +267,95 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
   }
  }
  console.log('Wet bob settles below the temples before and after head motion')
+}
+
+// Fringe, scissors, dye and braids on the real head.
+{
+ const {scalpFit,bodyShell,Salon,Trim,POOL,packTint,packStyle,STYLE_W,BAND}=lib.exports
+ const skull=scalpFit(mesh),body=bodyShell(mesh),make=(o,n=288)=>groom(n,{...signature,...o},skull,body)
+ for(const bang of [1,2,3])for(const tie of [0,1,4]){
+  const g=make({bang,tie}),r=g.rest;let n=0,low=0
+  for(let i=0;i<g.count;i++){
+   if(g.attrs[4*i]<1.5)continue
+   const k=i*256;n++;low=Math.max(low,r[k+253])
+   assert(r[k+62]<-40,'a fringe falls over the forehead')
+   for(let j=16;j<N;j++)assert(r[k+4*j+1]>=r[k+4*j-3]-.5,'a fringe hangs down')
+  }
+  assert(n>g.count*.06&&n<g.count*.3,'fringe share '+n/g.count)
+  assert(r.every(Number.isFinite))
+  if(bang!==2)assert(low<172,'the fringe leaves the mouth open: '+low)
+ }
+ // The fringe follows a turning head as a whole.
+ {
+  const g=make({bang:1}),sim=new Dynamics(g),f=frame(),i=[...Array(g.count).keys()].find(i=>g.attrs[4*i]>1.5),k=i*256+252
+  for(let n=0;n<160;n++){f.time+=1/120;f.spin=Math.min(.6,n*.01);sim.step(f)}
+  const a=Math.atan2(sim.pos[k],-sim.pos[k+2])-Math.atan2(g.rest[k],-g.rest[k+2])
+  assert(Math.abs(Math.abs(a)-.6)<.16,'fringe turn '+a)
+ }
+ // Scissors: only the near layer is cut, ends fall and leave, undo and regrow restore.
+ const g=make({}),salon=new Salon(g),f={...frame(),...camera(0,0)}
+ salon.checkpoint()
+ const ends=[]
+ for(let x=-200;x<200;x+=20)ends.push(...salon.snip(g.rest,f,[x,380],[x+20,380]))
+ const cut=g.cut.filter(v=>v<1).length
+ assert(cut>g.count*.4&&ends.length>cut*.8,'cut '+cut)
+ for(let i=0;i<g.count;i++){
+  const k=i*256
+  if(g.cut[i]===1){for(let j=18;j<N;j++)assert(!(g.rest[k+4*j+2]>60&&g.rest[k+4*j-3]<375&&g.rest[k+4*j+1]>385),'missed strand '+i);continue}
+  const at=g.cut[i]*63,j=Math.floor(at),y=g.rest[k+4*j+1]+(at-j)*(g.rest[k+4*Math.min(63,j+1)+1]-g.rest[k+4*j+1])
+  assert(Math.abs(y-380)<1.5,'cut line '+y)
+ }
+ assert.equal(salon.snip(g.rest,f,[-200,420],[200,420]).length,0,'nothing left below the cut')
+ const trim=new Trim();trim.add(ends,g.count);assert(trim.count>20&&trim.count<=POOL)
+ const top=trim.pos[1];for(let n=0;n<60;n++)trim.step(body)
+ assert(trim.pos[1]>top+20,'ends fall');assert(trim.pos.every(Number.isFinite));assert(trim.light(f.right,f.down,f.view,[0,-1,0]).every(Number.isFinite))
+ for(let n=0;n<700;n++)trim.step(body)
+ assert.equal(trim.count,0,'ends leave the scene')
+ // A haircut keeps its length when the shape changes.
+ const next=new Salon(make({tie:1,curl:.2}));next.transfer(salon,false);assert(next.trimmed)
+ const restored=new Salon(make({},576));restored.transfer(salon,true);assert.equal(restored.g.cut[5+288],g.cut[5])
+ assert(salon.undo());assert(!salon.trimmed)
+ // The brush dyes what it touches, the eraser washes it out.
+ Object.assign(f,{mouse:[-40,300,0],radius:24})
+ salon.checkpoint()
+ for(let n=0;n<30;n++)salon.dye(g.rest,f,1/60,[234,112,152])
+ let full=0
+ for(let k=0;k<g.count*N;k++)if(g.tint[4*k+3]>200){
+  full++;assert(Math.hypot(g.rest[4*k]+40,g.rest[4*k+1]-300)<24);assert(Math.abs(g.tint[4*k]-234)<4)
+ }
+ assert(full>10);const packed=packTint(g.tint,new Float32Array(g.count*N))
+ assert(packed.every(v=>Number.isInteger(v)&&v<2**24));assert.equal(packStyle(g,g.count).length,g.count*STYLE_W*4)
+ for(let n=0;n<240;n++)salon.dye(g.rest,f,1/60,null)
+ assert(g.tint.filter((v,i)=>i%4===3&&v>60).length<full*.3,'washed out')
+ assert(salon.undo());assert(!salon.dyed)
+ salon.tone('ends',[40,90,200])
+ for(let i=0;i<g.count;i++){assert.equal(g.tint[(i*N+3)*4+3],0);assert(g.tint[(i*N+63)*4+3]>200)}
+ salon.tone(null,null);assert(!salon.dyed)
+ console.log('Fringe, scissors and dye:',cut,'guides cut,',ends.length,'ends,',full,'nodes dyed')
+ // Braids keep their weave while the head turns, the wind blows and a hand pulls.
+ for(const tie of [3,4]){
+  const h=make({tie}),sim=new Dynamics(h),q={...frame(),...camera(tie===3?0:Math.PI,0)},side=i=>tie===4&&i%2?1:0
+  const width=p=>{
+   let worst=0
+   for(const s of tie===4?[0,1]:[0])for(const j of [30,42,BAND+1]){
+    const m=[0,0,0];let n=0
+    for(let i=0;i<h.count;i++)if(side(i)===s){for(let c=0;c<3;c++)m[c]+=p[(i*N+j)*4+c];n++}
+    let d=0
+    for(let i=0;i<h.count;i++)if(side(i)===s)d+=Math.hypot(...[0,1,2].map(c=>p[(i*N+j)*4+c]-m[c]/n))
+    worst=Math.max(worst,d/n)
+   }
+   return worst
+  }
+  const calm=width(h.rest);let loosest=0,sway=0
+  for(let n=0;n<420;n++){
+   q.time+=1/120;q.wind=n<200?1:0;q.spin=.6*Math.sin(n/22)
+   if(n===220)Object.assign(q,{grab:true,fresh:true,tool:0,mouse:[tie===3?0:80,430,0],radius:40})
+   if(n>220&&n<300){q.mouse[0]+=1;q.mouse[1]-=.8}
+   if(n===330)q.grab=false
+   sim.step(q);q.fresh=false
+   loosest=Math.max(loosest,width(sim.pos));sway=Math.max(sway,Math.abs(sim.pos[252]-h.rest[252]))
+  }
+  assert(sim.pos.every(Number.isFinite));assert(sway>15,'the braid moves: '+sway);assert(loosest<calm*2.2+4,'the braid holds together: '+calm+' -> '+loosest)
+  console.log(tie===3?'Braid':'Two braids','mean radius',calm.toFixed(1),'mm, at most',loosest.toFixed(1),'mm under load, sway',sway.toFixed(0),'mm')
+ }
 }

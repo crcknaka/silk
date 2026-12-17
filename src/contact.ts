@@ -76,15 +76,17 @@ export function scalpFit(mesh:Mesh):Scalp{
 
 
 // Shared growth line. Beta is measured away from the forehead, in radians.
+// A rounded forehead, hair over the temples, a short sideburn before the ear, and
+// the line behind the ear down to the nape.
 export function hairline(beta:number){
- return .96+.129*ease(.08,.81,beta)+.313*ease(.72,1.31,beta)
-  +.069*Math.exp(-(((beta-1.075)/.14)**2))+.847*ease(1.59,2.33,beta)+.015*sin(11*beta)+.012*cos(7*beta)
+ return .945+.11*ease(.1,.75,beta)+.45*ease(.55,1.18,beta)+.13*Math.exp(-(((beta-1.3)/.13)**2))
+  +.72*ease(1.84,2.2,beta)+.006*sin(13*beta)+.004*cos(29*beta)
 }
 export function rootShade(x:number,y:number,z:number){
  if(y>206)return 0
  const u=x/75,v=(y-115)/110,w=(z-10)/95
  const beta=Math.atan2(abs(u),-w),angle=Math.atan2(Math.hypot(u,w),-v)
  const depth=hairline(beta)-angle
- const ear=((y-127)/36)**2+((z-15)/25)**2
+ const ear=((y-142)/29)**2+((z-20)/18)**2
  return ease(-.048,.084,depth)*(abs(x)>62?ease(.93,1.22,ear):1)
 }

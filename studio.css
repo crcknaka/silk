@@ -197,7 +197,7 @@ nav button[aria-pressed=true]{color:var(--text);font-weight:620}
 #fps{font-variant-numeric:tabular-nums}#fps:empty{display:none}
 @media(max-width:760px){#fps{display:none}}
 
-/* Salon and the eight-tool palette */
+/* Salon and the tool palette */
 nav{gap:clamp(11px,1.14vw,17px);font-size:clamp(.895rem,1.13vw,1.015rem)}
 nav button[aria-pressed=true]{color:var(--gold)}
 #styling h2{font-size:.93rem;color:#ede4db}
@@ -257,3 +257,28 @@ nav button[aria-pressed=true]{color:var(--gold)}
 #undoStroke:enabled:hover{color:white}
 #brush[data-mode="1"].on svg{opacity:0}
 #brush[data-mode="1"].on:before{content:"";position:absolute;width:69%;height:25%;transform:rotate(var(--teeth,0rad));border-top:4px solid #fff0dd;border-radius:4px;background:repeating-linear-gradient(90deg,#ffecd6 0 2%,transparent 2% 10.9%);filter:drop-shadow(0 1px 3px #24141099)}
+
+/* Haircut, dye and braids */
+#bangs button{font-size:.83rem;min-height:36px}
+#regrow{font-size:.82rem;color:#dfc8b3;min-height:26px}
+#regrow:enabled:hover{color:white}
+#dyeing[hidden]{display:none}
+#dyeing label{display:block;cursor:pointer}
+#dyeing .action button{font-size:.82rem;white-space:nowrap}
+#dyeName{font-size:.844rem;color:var(--gold)}
+#dyes{display:flex;justify-content:space-between;align-items:center;margin:14px 0;gap:4px}
+#dyes button{position:relative;width:8.4%;max-width:32px;aspect-ratio:1;border-radius:50%;background:linear-gradient(160deg,#0003,#fff3 45%,#0002),var(--tint);box-shadow:inset 0 0 0 1px #ffffff2a}
+#dyes button[aria-pressed=true]:after{content:"";position:absolute;inset:-4px;border:1.6px solid var(--gold);border-radius:50%}
+#dyes .wash{background:linear-gradient(135deg,transparent 46%,#e58f7c 46% 54%,transparent 54%),#f6f2ec}
+#ties{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#brush[data-mode="9"]{border:2px solid var(--dye);background:color-mix(in srgb,var(--dye) 14%,transparent);color:var(--dye)}
+#brush[data-mode="9"].on{background:color-mix(in srgb,var(--dye) 30%,transparent)}
+.dock button[data-tool]{width:clamp(50px,4.55vw,76px)}
+@media(min-width:761px) and (max-width:970px){.dock{max-width:640px}.dock button[data-tool]{min-width:36px;width:auto}}
+@media(max-width:760px){
+ .dock{display:grid;grid-template-columns:repeat(6,1fr);border-radius:26px}
+ .dock i{display:none}.dock button[data-tool],.dock button.round{height:40px;width:100%}
+ .tools-area{top:calc(var(--stage) - 100px)}
+ #ties{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+#ties button{white-space:normal;line-height:1.15}

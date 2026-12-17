@@ -3,10 +3,11 @@ import type {Frame} from './physics'
 import type {Mesh} from './model'
 // Idle life of the model: blinking, breathing, gaze and a slight head sway.
 // Everything follows simulation time, so pausing the scene freezes it too.
-export interface Pose {blink:number;breath:number;yaw:number;pitch:number;sway:number}
+export interface Pose {blink:number;breath:number;yaw:number;pitch:number;sway:number;smile:number;brow:number;shift:number;wind:number;time:number;hem:number}
 export class Life{
- pose:Pose={blink:0,breath:0,yaw:0,pitch:0,sway:0}
- squint=0;next=2.2;start=-1;double=false;look=0;dart=[0,0];random=rng(4127)
+ pose:Pose
+ constructor(hem=0){this.pose={blink:0,breath:0,yaw:0,pitch:0,sway:0,smile:0,brow:0,shift:0,wind:0,time:0,hem}}
+ mood=0;moodNext=4;squint=0;next=2.2;start=-1;double=false;look=0;dart=[0,0];random=rng(4127)
  step(f:Frame,dt:number){
   const t=f.time,p=this.pose,r=this.random
   if(t>=this.next){this.start=t;this.double=r()<.18;this.next=t+2.4+r()*4.2}
@@ -14,6 +15,9 @@ export class Life{
   p.blink=this.start<0?0:max(lid(u),this.double?lid(v):0)
   p.breath=sin(2*PI*t/4.6)
   p.sway=.045*sin(t*.41)+.025*sin(t*.97+1.3)
+  // Weight shift between the feet, in millimetres at the hips.
+  p.shift=7*sin(2*PI*t/11)+2.5*sin(t*.53+1)
+  p.wind=f.wind;p.time=t
   // Look toward the camera when it is in front of her, with small saccades.
   if(t>=this.look){this.look=t+.8+r()*2.6;this.dart=[(r()-.5)*.12,(r()-.5)*.07]}
   const c=cos(-f.spin),s=sin(-f.spin),vx=f.view[0]*c+f.view[2]*s,vz=f.view[2]*c-f.view[0]*s
@@ -23,11 +27,19 @@ export class Life{
   const blowing=f.grab&&(f.tool===2||f.tool===6||f.tool===5)
   const close=blowing?front*ease(210,30,hypot(f.mouse[0],f.mouse[1]-111))*(f.tool===6?f.power*.7:.62):0
   this.squint+=(max(close,.19*ease(.53,1,f.wind))-this.squint)*min(1,dt*14)
-  p.blink=max(p.blink,this.squint)
+  // Relaxed lids rest a little over the iris.
+  p.blink=max(p.blink,this.squint,.13)
   const yaw=sat(-Math.atan2(vx,-vz)+mx*.21,-.33,.33)*front+this.dart[0]
   const pitch=sat(f.view[1]*.92+my*.165-f.tilt,-.19,.19)*front+this.dart[1]
   const k=min(1,dt*18)
   p.yaw+=(yaw-p.yaw)*k;p.pitch+=(pitch-p.pitch)*k
+  // A light smile now and then while she looks at the camera. Wind and air
+  // blown at the face lift the brows and take the smile away.
+  if(t>=this.moodNext){this.moodNext=t+3+r()*6;this.mood=r()<.6?.35+r()*.5:0}
+  const startled=max(close*1.4,ease(.45,1,f.wind)*.6)
+  const smile=this.mood*front*(1-sat(startled*1.5)),brow=sat(startled+.25*this.mood*front)
+  const m=min(1,dt*2.2)
+  p.smile+=(smile-p.smile)*m;p.brow+=(brow-p.brow)*min(1,dt*(brow>p.brow?7:2))
  }
 }
 function lid(u:number){return u<0||u>1?0:u<.38?ease(0,.38,u):1-ease(.38,1,u)}
@@ -37,6 +49,8 @@ export const COLS=32,ROWS=10
 export class Skirt{
  rest=new Float32Array(COLS*ROWS*3);pos:Float32Array;old:Float32Array;radius=new Float32Array(COLS*ROWS)
  disp=new Float32Array(COLS*ROWS*4);top=0;hem=0;cz=0;held=-1
+ // Lowest hanging hair in front and behind: there the pointer takes the hair first.
+ hairFront=0;hairBack=0
  constructor(mesh:Mesh){
   const M=mesh.vertices,n=M.length/10,ids:number[]=[]
   let lo=1e9,hi=-1e9,zl=1e9,zh=-1e9
@@ -67,6 +81,12 @@ export class Skirt{
   }
   this.pos=this.rest.slice();this.old=this.rest.slice()
  }
+ cover(rest:Float32Array){
+  this.hairFront=this.hairBack=0
+  for(let i=0;i<rest.length;i+=4){
+   if(rest[i+2]>this.cz)this.hairBack=max(this.hairBack,rest[i+1]);else this.hairFront=max(this.hairFront,rest[i+1])
+  }
+ }
  reset(){this.pos=this.rest.slice();this.old=this.rest.slice();this.disp.fill(0);this.held=-1}
  step(f:Frame){
   const p=this.pos,o=this.old,R=this.rest,w=f.right,u=f.down,t=f.time
@@ -79,7 +99,7 @@ export class Skirt{
    for(let k=COLS*2;k<COLS*ROWS;k++){
     const x=p[k*3],y=p[k*3+1],z=p[k*3+2]
     const facing=(x*f.view[0]+(z-this.cz)*f.view[2])/max(1,hypot(x,z-this.cz))
-    if(facing<-.15)continue
+    if(facing<-.15||y<(z>this.cz?this.hairBack:this.hairFront)+10)continue
     const dx=x*w[0]+y*w[1]+z*w[2]-f.mouse[0],dy=x*u[0]+y*u[1]+z*u[2]-f.mouse[1],d=dx*dx+dy*dy
     if(d<best){best=d;this.held=k}
    }
@@ -101,14 +121,18 @@ export class Skirt{
     }
    }
    if(k===this.held){
+    // A fitted skirt only lifts so far: the target stays near the rest shape.
     const dx=f.mouse[0]-(x*w[0]+y*w[1]+z*w[2]),dy=f.mouse[1]-(x*u[0]+y*u[1]+z*u[2])
-    vx=(dx*w[0]+dy*u[0])*.35;vy=(dx*w[1]+dy*u[1])*.35;vz=(dx*w[2]+dy*u[2])*.35
+    let gx=x+dx*w[0]+dy*u[0]-R[i],gy=y+dx*w[1]+dy*u[1]-R[i+1],gz=z+dx*w[2]+dy*u[2]-R[i+2]
+    const reach=.6*(this.hem-this.top)*row,g=hypot(gx,gy,gz)
+    if(g>reach){gx*=reach/g;gy*=reach/g;gz*=reach/g}
+    vx=(R[i]+gx-x)*.35;vy=(R[i+1]+gy-y)*.35;vz=(R[i+2]+gz-z)*.35
    }
    const s=min(1,14/sqrt(vx*vx+vy*vy+vz*vz+.0001))
    o[i]=x;o[i+1]=y;o[i+2]=z;p[i]=x+vx*s;p[i+1]=y+vy*s;p[i+2]=z+vz*s
   }
   const step=(this.hem-this.top)/(ROWS-1)
-  for(let pass=0;pass<4;pass++){
+  for(let pass=0;pass<6;pass++){
    for(let r=1;r<ROWS;r++)for(let c=0;c<COLS;c++){
     const k=r*COLS+c,i=k*3
     // Keep the length to the particle above and to the side.
@@ -121,6 +145,9 @@ export class Skirt{
      p[i]-=dx*e*mine;p[i+1]-=dy*e*mine;p[i+2]-=dz*e*mine
      if(q>=COLS){p[j]+=dx*e*theirs;p[j+1]+=dy*e*theirs;p[j+2]+=dz*e*theirs}
     }
+    // The cloth never ends up longer than its rest length from the waistband.
+    {const j=c*3,l=1.04*hypot(R[i]-R[j],R[i+1]-R[j+1],R[i+2]-R[j+2]),dx=p[i]-p[j],dy=p[i+1]-p[j+1],dz=p[i+2]-p[j+2],d=hypot(dx,dy,dz)
+     if(d>l){const s=l/d;p[i]=p[j]+dx*s;p[i+1]=p[j+1]+dy*s;p[i+2]=p[j+2]+dz*s}}
     // Hips and legs: a pencil skirt never moves inside its rest shape.
     const x=p[i],z=p[i+2]-this.cz,d=hypot(x,z),m=this.radius[k]+.25*hypot(p[i]-R[i],p[i+1]-R[i+1],p[i+2]-R[i+2])
     if(d<m){const s=m/max(d,1e-3);p[i]=x*s;p[i+2]=this.cz+z*s}
@@ -128,6 +155,12 @@ export class Skirt{
   }
   for(let k=0;k<COLS*ROWS;k++)for(let c=0;c<3;c++)this.disp[k*4+c]=k<COLS?0:p[k*3+c]-R[k*3+c]
  }
+}
+// Lower edge of the blouse front and back, below the arms.
+export function blouseHem(mesh:Mesh){
+ const M=mesh.vertices;let hem=0
+ for(let k=0;k<M.length;k+=10)if(M[k+9]===3&&abs(M[k])<130)hem=max(hem,M[k+1])
+ return hem
 }
 // CPU version of the vertex animation, for the Canvas renderer.
 export function deform(mesh:Mesh,pose:Pose,skirt:Float32Array){
@@ -144,6 +177,14 @@ export function deform(mesh:Mesh,pose:Pose,skirt:Float32Array){
    const ry=dy*cp-dz*sp;dz=dy*sp+dz*cp;dy=ry
    x=A[i]+dx;y=A[i+1]+dy;z=A[i+2]+dz
   }else if(kind===3){const d=skirtAt(skirt,A[i],A[i+1]);x+=d[0];y+=d[1];z+=d[2]}
+  else if(kind===4){x+=A[i]*pose.smile;y+=A[i+1]*pose.smile;z+=A[i+2]*pose.smile}
+  else if(kind===5){x+=A[i]*pose.brow;y+=A[i+1]*pose.brow;z+=A[i+2]*pose.brow}
+  if(M[k+9]===3){
+   const t=pose.time,w=max(ease(pose.hem-150,pose.hem,y)*(y<=pose.hem+6?1:0),abs(x)>=150?.35*ease(800,960,y):0)*pose.wind
+   const x0=x,o=w*(2.6+2.2*sin(t*5.1+x0*.05+z*.03))
+   x+=M[k+3]*o+1.2*w*(1+sin(t*4.3+x0*.06));y+=M[k+4]*o-w*(.6+.6*sin(t*3.7+x0*.08));z+=M[k+5]*o
+  }
+  x+=pose.shift*ease(380,800,y)*(1-ease(800,1688,y))
   const b=breathAt(y),swell=b[0]*pose.breath,rise=b[1]*pose.breath
   x+=M[k+3]*swell;y+=M[k+4]*swell-rise;z+=M[k+5]*swell
   out[k]=x;out[k+1]=y;out[k+2]=z

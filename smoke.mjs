@@ -3,7 +3,7 @@
 import vm from 'node:vm'
 import fs from 'node:fs'
 import {strict as assert} from 'node:assert'
-const html=fs.readFileSync(new URL('Silk-3.5.html',import.meta.url),'utf8')
+const html=fs.readFileSync(new URL('Silk-3.7.html',import.meta.url),'utf8')
 const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
 assert(html.includes('id="touch"'))
 assert(!html.includes('<script src='))
@@ -16,7 +16,17 @@ for(const m of html.split('<script>')[0].matchAll(/<[^<>]+\sid="([^"]+)"[^<>]*>/
  ids.add(m[1])
 }
 for(const m of html.matchAll(/<use href="#([^"]+)"/g))assert(ids.has(m[1]),'Unknown icon: '+m[1])
-for(const mode of ['Canvas','WebGL 2','WebGPU']){
+// The site build (dist) fetches the model and textures as separate files.
+const site=fs.readFileSync(new URL('dist/app.js',import.meta.url),'utf8')
+for(const [mode,fromSite] of [['Canvas',false],['WebGL 2',false],['WebGPU',false],['WebGPU',true]]){
+ const fetched=[]
+ async function fetch(url){
+  fetched.push(url)
+  const name=String(url).match(/^assets\/([\w.]+)\?v=\w+$/)?.[1]
+  if(!name)return new Response(null,{status:404})
+  const bytes=fs.readFileSync(new URL('dist/assets/'+name,import.meta.url))
+  return new Response(bytes,{headers:{'content-length':String(bytes.length)}})
+ }
  const nodes={},tools=[],events=[],errors=[]
  let rendered=0,maxFibres=0,raf,compute=0,shot=0,lastImage
  const mobile=mode==='Canvas'
@@ -71,11 +81,11 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   }
   if(m[0].includes('type="range"')){el.defaultValue=el.value;ranges.push(el);nodes['output[for="'+m[1]+'"]']=new Element()}
  }
- for(let i=0;i<8;i++)tools.push(new Element())
+ for(let i=0;i<10;i++)tools.push(new Element())
  nodes['#tip span']=new Element()
  nodes['#loading p']=new Element()
  nodes['#angles'].children=[new Element(),new Element(),new Element()]
- nodes['#ties'].children=[new Element(),new Element(),new Element()]
+ nodes['#ties'].children=Array.from({length:5},()=>new Element())
  nodes.nav=new Element();nodes.nav.children=[nodes['#locksTab'],nodes['#styleTab'],nodes['#lightTab']]
  const doc={
   querySelector(sel){assert(nodes[sel],sel);return nodes[sel]},
@@ -84,24 +94,34 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
  }
  const ctx=vm.createContext({
   document:doc,window:{addEventListener(){},setTimeout(){},scrollTo(){}},matchMedia:()=>({matches:mobile}),
-  location:{hash:mode==='WebGL 2'?'#webgl':''},
+  location:{hash:mode==='WebGL 2'?'#webgl':'',search:mode==='WebGL 2'?'?s=2&c=4&b=2&highlights=60&length=40':'',pathname:'/'},URLSearchParams,
   navigator:mode==='WebGPU'?{gpu:{requestAdapter:async()=>({requestDevice:async()=>gpu}),getPreferredCanvasFormat:()=>'bgra8unorm'}}:{},
   ResizeObserver:class{observe(){}},GPUShaderStage:{COMPUTE:4,VERTEX:1,FRAGMENT:2},
   GPUBufferUsage:{COPY_DST:8,UNIFORM:64,STORAGE:128,VERTEX:32,INDEX:16},GPUTextureUsage:{RENDER_ATTACHMENT:16},
-  requestAnimationFrame:fn=>{raf=fn},URL,Blob,setTimeout(){},clearTimeout(){},
+  requestAnimationFrame:fn=>{raf=fn},URL,Blob,fetch,Response,setTimeout(){},clearTimeout(){},
   console:{warn:(...a)=>errors.push(a.map(String).join(' '))}
  })
- vm.runInContext(source,ctx,{filename:'Silk-3.5.bundle.js'})
- await new Promise(resolve=>setImmediate(resolve))
+ vm.runInContext(fromSite?site:source,ctx,{filename:fromSite?'app.js':'Silk-3.7.bundle.js'})
+ for(let n=0;n<(fromSite?40:1);n++)await new Promise(resolve=>setImmediate(resolve))
+ if(fromSite){
+  assert.deepEqual(fetched.map(u=>u.split('?')[0]),['assets/girl.bin','assets/girl.webp','assets/fabric.webp'])
+  console.log('Site build loads',fetched.length,'asset files')
+ }
  assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
  assert(nodes['#loading'].hidden)
- assert.equal(ranges.length,12)
+ assert.equal(ranges.length,15)
  let now=0
  async function tick(){
   raf(now+=16.67);await Promise.resolve()
   assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
  }
  await tick()
+ if(mode==='WebGL 2'){
+  // A look from the address: curls, colour 4, highlights and a shorter length.
+  assert.equal(Number(nodes['#length'].value),40);assert.equal(Number(nodes['#highlights'].value),60)
+  assert.equal(nodes['#tintName'].textContent!=='',true)
+  console.log('Look restored from the address')
+ }
  if(mode==='Canvas'){
   assert.equal(Number(nodes['#length'].value),56)
   // 365 × 510 viewport, 0.99 pixel ratio rounded by the app. In the default
@@ -140,9 +160,23 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   const e={button:0,pointerId:1,clientX:mobile?172:435,clientY:mobile?235:365,preventDefault(){}}
   t.onpointerdown(e);await tick();t.onpointermove({...e,clientX:e.clientX+37,clientY:e.clientY-15});await tick();t.handlers.pointerup(e);await tick()
  }
- for(const i of [1,2,0]){
+ for(const i of [1,2,3,0,1]){nodes['#bangs'].children[i%4].click();await tick()}
+ for(const i of [1,2,3,4,0]){
   nodes['#ties'].children[i].click();await tick();assert.equal(nodes['#part'].disabled,!!i)
  }
+ // Scissors cut, the dye brush paints, both can be undone.
+ nodes['#bangs'].children[0].click();nodes['#actual'].click();await tick()
+ const stroke=async tool=>{
+  tools[tool].click();await tick()
+  const e={button:0,pointerId:1,clientX:mobile?120:300,clientY:mobile?230:400,preventDefault(){}}
+  t.onpointerdown(e);await tick()
+  for(let n=1;n<9;n++){t.onpointermove({...e,clientX:e.clientX+n*(mobile?16:36)});await tick()}
+  t.handlers.pointerup(e);await tick()
+ }
+ await stroke(8);assert(!nodes['#regrow'].disabled,'scissors cut');nodes['#regrow'].click();assert(nodes['#regrow'].disabled)
+ await stroke(9);assert(!nodes['#washDye'].disabled,'brush paints');assert(!nodes['#dyeing'].hidden)
+ nodes['#dyes'].children[6].click();nodes['#dyeRoots'].click();nodes['#dyeEnds'].click();await tick();nodes['#washDye'].click();assert(nodes['#washDye'].disabled)
+ nodes['#undoStroke'].click();assert(!nodes['#washDye'].disabled);tools[0].click();await tick()
  for(const id of ['unstyle','clearPins','dry'])nodes['#'+id].click()
  assert.equal(nodes['#wetValue'].textContent,'0%')
  for(const i of ranges){i.value=i.max;i.oninput();await tick()}

@@ -6,6 +6,7 @@ export interface Frame {
  right:V;down:V;view:V
  mouse:V; motion:V; tool:number; grab:boolean; fresh:boolean; radius:number
 }
+export const weave=[-504,-72,-14,-2,2,14,72,504]
 export const frame=():Frame=>({time:0,wind:0,stiffness:.51,spin:0,tilt:0,power:.7,
  right:[1,0,0],down:[0,1,0],view:[0,0,1],mouse:[5000,5000,0],motion:[0,0,0],tool:0,grab:false,fresh:false,radius:36})
 export const dim=[48,64,48]
@@ -31,9 +32,9 @@ export function collide(p:Float32Array,k:number,side:number,shell:Float32Array|n
   }
   // Near the ear a depth-only projection picks opposite faces on adjacent
   // nodes. Project out along the ear normal instead of crossing the cartilage.
-  if(abs(x)>58&&y>88&&y<167){
-   const f=((y-127)/39)**2+((z-15)/25)**2
-   if(f<1)x=(x>0?1:-1)*max(abs(x),70+18*sqrt(1-f))
+  if(abs(x)>58&&y>112&&y<172){
+   const f=((y-142)/30)**2+((z-20)/20)**2
+   if(f<1)x=(x>0?1:-1)*max(abs(x),68+12*sqrt(1-f))
   }
   if(shell&&abs(x)<64&&y>95&&y<212){
    const r=4*(Math.round(x/5+48)+97*Math.round(y/5))
@@ -80,7 +81,8 @@ export class Dynamics{
   const hits=this.hit;hits.fill(0)
   for(let i=0;i<this.groom.count;i++){
    let best=f.radius*f.radius
-   for(let j=this.groom.tie?16:5;j<N;j++){
+   const last=min(N-1,Math.ceil(this.groom.cut[i]*(N-1)))
+   for(let j=this.groom.tie?16:5;j<=last;j++){
     const k=(i*N+j)*4,x=p[k],y=p[k+1],z=p[k+2]
     const dx=x*w[0]+y*w[1]+z*w[2]-f.mouse[0],dy=x*u[0]+y*u[1]+z*u[2]-f.mouse[1]
     const d=dx*dx+dy*dy
@@ -95,27 +97,37 @@ export class Dynamics{
  }
  step(f:Frame){
   if(f.fresh&&f.grab&&f.tool===0)this.pick(f)
-  const {pos:p,prev:o,groom:{rest:R,count,attrs},grid:grid,hit:H,lambda}=this
+  const {pos:p,prev:o,groom:{rest:R,count,attrs,cut,tie},grid:grid,hit:H,lambda}=this
   const e=f.stiffness, w=f.right,u=f.down,v=f.view
   for(let j=0;j<this.used;j++){const h=this.occupied[j];grid[h]=grid[h+1]=grid[h+2]=grid[h+3]=0}
   this.used=0
   for(let i=0;i<count;i++)for(let j=0;j<N;j++){
+   if(j>cut[i]*63+1)break
+   if(attrs[4*i]>1.5&&j%4||tie>2&&j%2)continue
    const k=(i*N+j)*4,h=cell(p[k],p[k+1],p[k+2])*4
    if(!grid[h+3])this.occupied[this.used++]=h
    grid[h]+=p[k]-o[k];grid[h+1]+=p[k+1]-o[k+1];grid[h+2]+=p[k+2]-o[k+2];grid[h+3]++
   }
   const scatter=9.36/count,sw=f.wind, time=f.time
   this.frozen.set(p)
-  const {wet,pins,shell,tie}=this.groom,F=this.frozen,T=this.target,first=tie?16:4
+  const {wet,pins,shell}=this.groom,F=this.frozen,T=this.target,first=tie?16:4
   const turn=sin(f.spin),cosT=cos(f.spin),tilt=sin(f.tilt),ct=cos(f.tilt)
   const dryer=f.grab&&f.tool===6
   const airOn=f.grab&&f.tool===2
   const mouseForce=f.tool<=2||dryer
   const wind=sw*(.79+.18*sin(time*2.7)+.16*sin(time*4.06))
   const coeff=.008+.03*(1-e)
+  // Goals first: braided guides compare their drift with that of their neighbours.
+  const braid=tie>2
+  for(let i=0,k=0;i<count*N;i++,k+=4){
+   const anchor=attrs[4*(i/N|0)]>1.5?1:ease(33,15,i%N)
+   const z0=(R[k+1]-146)*tilt+R[k+2]*ct,rootY=146+(R[k+1]-146)*ct-R[k+2]*tilt
+   const rootX=R[k]*cosT+z0*turn,rootZ=z0*cosT-R[k]*turn
+   T[k]=mix(R[k],rootX,anchor);T[k+1]=mix(R[k+1],rootY,anchor);T[k+2]=mix(R[k+2],rootZ,anchor)
+  }
   for(let id=0;id<count;id++){
    const base=id*N*4,a=id*4
-   const compact=attrs[a],phase=attrs[a+2],sign=attrs[a+3]>0?1:-1
+   const fringe=attrs[a]>1.5,compact=min(1,attrs[a]),phase=braid&&!fringe?0:attrs[a+2],sign=attrs[a+3]>0?1:-1
    const gust=wind*(.92+.19*sin(phase*1.7+time*2.2))
    const point=pins[a],pin=point?worldPoint([pins[a+1],pins[a+2],pins[a+3]],f):null
    const hold=f.grab&&f.tool===0?H[a]:0
@@ -123,25 +135,36 @@ export class Dynamics{
    for(let j=0;j<N;j++){
     const k=base+4*j,t=(j-15)/48
     const x=p[k],y=p[k+1],z=p[k+2],h=cell(x,y,z)*4
-    const anchor=ease(33,15,j),moist=wet[k>>2]
+    const anchor=fringe?.45:ease(33,15,j),moist=wet[k>>2]
     const lock=ease(23,4,j)
-    const z0=(R[k+1]-146)*tilt+R[k+2]*ct,rootY=146+(R[k+1]-146)*ct-R[k+2]*tilt
-    const rootX=R[k]*cosT+z0*turn,rootZ=z0*cosT-R[k]*turn
-    const rx=mix(R[k],rootX,anchor),rz=mix(R[k+2],rootZ,anchor),ry=mix(R[k+1],rootY,anchor)
-    T[k]=rx;T[k+1]=ry;T[k+2]=rz
+    const rx=T[k],ry=T[k+1],rz=T[k+2]
     if(j<first){p[k]=o[k]=rx;p[k+1]=o[k+1]=ry;p[k+2]=o[k+2]=rz;continue}
     const stiff=.00055+.013*compact+.0027*e+.052*anchor*anchor+.46*lock*lock+.0025*(1-t)**2
     const drag=.976-.053*compact-.014*e-.013*moist-.46*lock,density=max(1,grid[h+3])
     const friction=density>1?.082+.09*moist:0
-    const flow=(gust+.16*sw*sin(time*4.5-y*.022+phase))*ease(121,406,y)*(1-.46*moist)
+    const flow=(gust+.16*sw*sin(time*4.5-y*.022+phase))*(fringe?.3*t:ease(121,406,y))*(1-.46*moist)
     let vx=(x-o[k])*(drag-friction)+friction*grid[h]/density+stiff*(rx-x)+flow*.86+.004*sin(phase+time*2.1)
     let vy=(y-o[k+1])*(drag-friction)+friction*grid[h+1]/density+stiff*(ry-y)+(.072+.102*moist)*(1-.39*compact)-.22*abs(flow)
     let vz=(z-o[k+2])*(drag-friction)+friction*grid[h+2]/density+stiff*(rz-z)+flow*.14
-    vx+=sat((grid[h-1]-grid[h+7])*scatter,-.029,.029)
-    vz+=sat((grid[h-12288+3]-grid[h+12288+3])*scatter,-.029,.029)
+    if(!braid)vx+=sat((grid[h-1]-grid[h+7])*scatter,-.029,.029)
+    if(!braid)vz+=sat((grid[h-12288+3]-grid[h+12288+3])*scatter,-.029,.029)
     // Repel the nearest sampled guides in each clump using the same snapshot.
     const spacing=6.4-3.1*moist
-    for(let b=-1;b<=1;b+=2){
+    let sx=0,sy=0,sz=0
+    if(braid&&!fringe){
+     // A braid moves as one body. Every guide keeps its place among its neighbours,
+     // in a frame that turns with the braid.
+     const lo=base+4*max(0,j-3),hi=base+4*min(N-1,j+3)
+     const a=unit(T[hi]-T[lo],T[hi+1]-T[lo+1],T[hi+2]-T[lo+2]),c=unit(F[hi]-F[lo],F[hi+1]-F[lo+1],F[hi+2]-F[lo+2])
+     const qx=a[1]*c[2]-a[2]*c[1],qy=a[2]*c[0]-a[0]*c[2],qz=a[0]*c[1]-a[1]*c[0],q=1/(1.2+dot(a,c))
+     for(const b of weave){
+      const n=k+b*N*4
+      if(n<0||n>=F.length||attrs[(n>>8)*4]>1.5)continue
+      const ox=T[n]-rx,oy=T[n+1]-ry,oz=T[n+2]-rz
+      const ux=qy*oz-qz*oy,uy=qz*ox-qx*oz,uz=qx*oy-qy*ox
+      sx+=.118*(F[n]-x-ox-ux-q*(qy*uz-qz*uy));sy+=.118*(F[n+1]-y-oy-uy-q*(qz*ux-qx*uz));sz+=.118*(F[n+2]-z-oz-uz-q*(qx*uy-qy*ux))
+     }
+    }else for(let b=-1;b<=1;b+=2){
      const n=k+b*72*N*4
      if(n<0||n>=F.length)continue
      const ax=x-F[n],ay=y-F[n+1],az=z-F[n+2],d2=ax*ax+ay*ay+az*az
@@ -177,8 +200,8 @@ export class Dynamics{
      }
     }
     const s=min(1,(12-8*compact)/sqrt(vx*vx+vy*vy+vz*vz+.0001))
-    o[k]=x;o[k+1]=y;o[k+2]=z
-    p[k]=x+vx*s;p[k+1]=y+vy*s;p[k+2]=z+vz*s
+    o[k]=x+sx;o[k+1]=y+sy;o[k+2]=z+sz
+    p[k]=x+vx*s+sx;p[k+1]=y+vy*s+sy;p[k+2]=z+vz*s+sz
    }
    lambda.fill(0)
    for(let pass=0;pass<5;pass++){

@@ -1,10 +1,11 @@
-import {shades,lights,levels,PI,sin,cos,min,max,abs,hypot,sat,unit,camera,mix,V} from './base'
+import {shades,dyes,lights,levels,PI,sin,cos,min,max,abs,hypot,sat,unit,camera,mix,V} from './base'
 import {groom} from './groom'
 import {frame,Frame} from './physics'
-import {portrait,textures} from './model'
-import {Life,Skirt} from './life'
+import {portrait,textures,eyeball} from './model'
+import {Life,Skirt,blouseHem} from './life'
 import {Salon,defaults} from './salon'
 import {Jewels} from './jewels'
+import {Trim} from './trim'
 import {bodyShell,scalpFit} from './contact'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
@@ -29,14 +30,15 @@ function val(id:string){
  if(Number.isFinite(value))return value
  return Number(slider.defaultValue)||0
 }
-const mesh=portrait(),skirt=new Skirt(mesh),f=frame()
+const mesh=portrait(),skirt=new Skirt(mesh),f=frame(),hem=blouseHem(mesh),eye=eyeball(mesh)
 const skull=scalpFit(mesh),shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
-let salon:Salon|undefined,tie=0,shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
-let life=new Life()
+const trim=new Trim()
+let salon:Salon|undefined,tie=0,bang=0,dye=4,cutFrom=[0,0],shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
+let life=new Life(hem)
 let engine:SilkGPU|SilkGL|SilkCPU
 let canvas=$<HTMLCanvasElement>('#hair')
-const vec=new Float32Array(44)
-let wetFrame=0,width=0,height=0,ratio=1,scale=1,focusY=0,zoom=100,pan=0
+const vec=new Float32Array(56)
+let dyn=1,hz=0,calm=0,hold=0,tried:[number,number]|null=null,wetFrame=0,width=0,height=0,ratio=1,scale=1,focusY=0,zoom=100,pan=0
 let light=0,tone=2,style=1,quality=small.matches?0:1,auto=false,paused=false
 let yaw=-.19,pitch=.076,aim:number|null=null,shake=-1
 let hintId:number,toastId:number,dirty=true,rebuild=true,needsSize=true,sleep=0
@@ -46,7 +48,8 @@ const levelsCPU=[{g:144,f:16},{g:144,f:23},{g:216,f:22},{g:216,f:30}]
 const cuts=[{name:'Гладкие',cm:62,curl:4,vol:45,layers:.12},{name:'Волны',cm:56,curl:72,vol:64,layers:.32},{name:'Локоны',cm:49,curl:100,vol:87,layers:.52}]
 const instructions=['Потяните прядь и отпустите','Ведите по волосам от корней к концам','Зажмите и ведите в сторону потока','Потяните, чтобы повернуть камеру',
  'Ведите в сторону или вверх и отпустите','Зажмите, чтобы намочить прядь',
- 'Ведите в сторону потока, задержитесь для сушки','Нажмите на прядь или на заколку, чтобы снять её']
+ 'Ведите в сторону потока, задержитесь для сушки','Нажмите на прядь или на заколку, чтобы снять её',
+ 'Проведите поперёк прядей, чтобы отрезать концы','Ведите по волосам, чтобы нанести краску']
 function wake(){sleep=0;dirty=true}
 function press(b:Element,on:boolean){b.setAttribute('aria-pressed',String(on))}
 function select(list:string,n:number){buttons(list).forEach((b,i)=>press(b,i===n))}
@@ -67,11 +70,11 @@ function label(i:HTMLInputElement){
 }
 function setValue(key:string,n:number){const i=input(key);i.value=String(n);label(i)}
 function applyCut(i:number){
- style=i;const p=cuts[i];select('#looks button',i)
+ style=i;remember();salon?.regrow();const p=cuts[i];select('#looks button',i)
  setValue('length',p.cm);setValue('volume',p.vol);setValue('curl',p.curl);rebuild=true;wake()
 }
-function applyColor(i:number){tone=i;select('#swatches button',i);$('#tintName').textContent=shades[i][0];dirty=true}
-function applyLight(i:number){light=i;select('#presets button',i);setValue('azimuth',0);dirty=true}
+function applyColor(i:number){tone=i;remember();select('#swatches button',i);$('#tintName').textContent=shades[i][0];dirty=true}
+function applyLight(i:number){light=i;remember();select('#presets button',i);setValue('azimuth',0);dirty=true}
 function applyQuality(i:number){quality=i;select('#quality button',i);rebuild=needsSize=true;wake()}
 function tab(index:number){
  ;['groom','styling','lighting'].forEach((id,i)=>$('#'+id).hidden=i!==index)
@@ -82,7 +85,8 @@ function undoStroke(){
 }
 function updateStyle(accessories=false){
  if(!salon)return
- if(engine instanceof SilkGPU)engine.style(salon.g)
+ engine.style(salon.g)
+ button('#regrow').disabled=!salon.trimmed;button('#washDye').disabled=!salon.dyed
  if(accessories){
   const v=jewels.update(tie,salon.clips)
   if(!(engine instanceof SilkCPU))engine.jewels(v)
@@ -104,9 +108,26 @@ function pin(){
  note(salon.pin(positions(),f));updateStyle(true)
 }
 function setTie(n:number){
- tie=n;select('#ties button',n);input('part').disabled=!!n
+ tie=n;remember();select('#ties button',n);input('part').disabled=!!n
  $('#partControl').hidden=!!n
  rebuild=true;wake()
+}
+function setBang(n:number){bang=n;remember();select('#bangs button',n);rebuild=true;wake()}
+function setDye(n:number){
+ dye=n;select('#dyes button',n);$('#dyeName').textContent=dyes[n]?.[0]??'Смыть'
+ const c=dyes[n];brush.style.setProperty('--dye',c?'rgb('+c.slice(1).join(',')+')':'#f6f2ec')
+}
+function dyeColour(){const c=dyes[dye];return c?[c[1],c[2],c[3]]:null}
+function tint(part:'roots'|'ends'|null){
+ if(!salon)return
+ salon.checkpoint();salon.tone(part,dyeColour());updateStyle()
+ note(part?(dye<dyes.length?'Краска нанесена: ':'Краска смыта: ')+(part==='roots'?'корни':'концы'):'Краска смыта')
+}
+// The scissors cut along the path of the pointer, the ends fall.
+function snip(to:number[]){
+ if(!salon)return
+ const ends=salon.snip(positions(),f,cutFrom,to);cutFrom=to
+ if(ends.length){trim.add(ends,salon.g.count);updateStyle()}
 }
 function initButtons(){
  const mk=(parent:string,txt:string,click:()=>void)=>{
@@ -120,6 +141,15 @@ function initButtons(){
   const el=mk('#swatches','',()=>applyColor(i));el.title=n;el.setAttribute('aria-label',n)
   el.style.setProperty('--tint','rgb('+[r,g,b].join(',')+')')
  })
+ dyes.forEach(([n,r,g,b],i)=>{
+  const el=mk('#dyes','',()=>{setDye(i);choose(9)});el.title=n;el.setAttribute('aria-label',n)
+  el.style.setProperty('--tint','rgb('+[r,g,b].join(',')+')')
+ })
+ const wash=mk('#dyes','',()=>{setDye(dyes.length);choose(9)});wash.className='wash';wash.title='Смыть';wash.setAttribute('aria-label','Смыть краску кистью')
+ setDye(dye)
+ ;['Нет','Прямая','Шторка','Набок'].forEach((v,i)=>mk('#bangs',v,()=>{if(i!==bang)setBang(i)}))
+ $('#dyeRoots').onclick=()=>tint('roots');$('#dyeEnds').onclick=()=>tint('ends');$('#washDye').onclick=()=>tint(null)
+ $('#regrow').onclick=()=>{salon?.checkpoint();salon?.regrow();updateStyle();note('Волосы снова полной длины')}
  lights.forEach((v,i)=>mk('#presets',v[0],()=>applyLight(i)))
  levels.forEach((v,i)=>mk('#quality',v.name,()=>applyQuality(i)))
  ;['locksTab','styleTab','lightTab'].forEach((id,i)=>$('#'+id).onclick=()=>tab(i))
@@ -134,7 +164,8 @@ function initButtons(){
  $('#undoPin').onclick=()=>{salon?.detach(-1);updateStyle(true)}
  $('#unstyle').onclick=()=>{salon?.checkpoint();salon?.unstyle();updateStyle();note('Следы расчёски и фена убраны')}
  for(const i of rangeList)i.oninput=()=>{
-  label(i)
+  label(i);remember()
+  if(i.id==='length')salon?.regrow()
   if(['length','volume','curl','part'].includes(i.id))rebuild=true
   if(i.id==='wind'&&paused)pause(false)
   wake()
@@ -146,7 +177,7 @@ function initButtons(){
  $('#turn').onclick=()=>orbit(!auto)
  $('#nod').onclick=()=>{if(paused)pause(false);shake=f.time;wake()}
  $('#pauseBtn').onclick=()=>pause(!paused)
- $('#resetBtn').onclick=()=>{reset();note('Исходные настройки восстановлены')}
+ $('#resetBtn').onclick=()=>{reset();writeLook();note('Исходные настройки восстановлены')}
  $('#focus').onclick=toggleFocus
  $('#in').onclick=()=>setZoom(zoom+15);$('#out').onclick=()=>setZoom(zoom-15)
  $('#actual').onclick=()=>{pan=0;setZoom(100)}
@@ -155,10 +186,39 @@ function initButtons(){
   const r=guide.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guide.close()
  }}
  $('#photo').onclick=snapshot
+ $('#share').onclick=()=>{
+  writeLook()
+  const done=()=>note('Ссылка на образ скопирована'),fail=()=>note('Скопируйте адрес из строки браузера')
+  if(navigator.clipboard)navigator.clipboard.writeText(location.href).then(done,fail);else fail()
+ }
+}
+// The look lives in the address: form, colour, tie, light and the sliders that
+// differ from their defaults. Wetness, combing and clips stay in the session.
+const lookSliders=['length','volume','curl','part','highlights','flyaways','spring','wind','power','azimuth']
+let lookTimer=0,lookReady=false
+function remember(){if(lookReady){clearTimeout(lookTimer);lookTimer=window.setTimeout(writeLook,400)}}
+function writeLook(){
+ if(typeof history==='undefined'||!history.replaceState)return
+ const q=new URLSearchParams()
+ if(style!==1)q.set('s',String(style));if(tone!==2)q.set('c',String(tone));if(tie)q.set('t',String(tie));if(bang)q.set('b',String(bang));if(light)q.set('l',String(light))
+ for(const id of lookSliders){const i=input(id);if(i.value!==i.defaultValue)q.set(id,i.value)}
+ const text=q.toString()
+ history.replaceState(null,'',location.pathname+(text?'?'+text:'')+location.hash)
+}
+function readLook(){
+ const q=new URLSearchParams(location.search||'')
+ const pick=(k:string,n:number)=>{const v=Number(q.get(k));return q.has(k)&&Number.isInteger(v)&&v>=0&&v<n?v:-1}
+ const s=pick('s',cuts.length),c=pick('c',shades.length),t=pick('t',5),b=pick('b',4),l=pick('l',lights.length)
+ if(s>=0)applyCut(s);if(c>=0)applyColor(c);if(t>=0)setTie(t);if(b>=0)setBang(b);if(l>=0)applyLight(l)
+ for(const id of lookSliders)if(q.has(id)){
+  const i=input(id),v=Number(q.get(id))
+  if(Number.isFinite(v)){i.value=String(sat(v,+i.min,+i.max));label(i)}
+ }
+ rebuild=true;lookReady=true
 }
 function reset(){
- release();salon=undefined;shapeKey='';wetFrame=0;setTie(0);tab(0)
- f.time=f.spin=f.tilt=headX=headY=turnX=turnY=vx=vy=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life()
+ release();salon=undefined;shapeKey='';wetFrame=0;trim.clear();setTie(0);setBang(0);setDye(4);tab(0)
+ f.time=f.spin=f.tilt=headX=headY=turnX=turnY=vx=vy=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life(hem)
  yaw=-.19;pitch=.076;pan=0;zoom=100;pause(false)
  rangeList.forEach(i=>{i.value=i.defaultValue;label(i)})
  applyCut(1);applyColor(2);applyLight(0);choose(0);applyQuality(quality);needsSize=true
@@ -179,9 +239,10 @@ function pause(value:boolean){
 function orbit(on:boolean){auto=on;aim=null;press($('#turn'),on);dirty=true}
 function choose(i:number){
  release();f.tool=i
- icon(brush,['hand','comb','windIcon','orbit','headIcon','waterIcon','dryerIcon','pinIcon'][i])
+ icon(brush,['hand','comb','windIcon','orbit','headIcon','waterIcon','dryerIcon','pinIcon','scissorsIcon','paintIcon'][i])
  brush.dataset.mode=String(i)
- if(i===1||i>=5)tab(1)
+ if(i>=8)tab(0);else if(i===1||i>=5)tab(1)
+ $('#dyeing').hidden=i!==9
  if(small.matches&&run)note(instructions[i])
  touch.classList.toggle('tool',i!==0&&i!==3);touch.classList.toggle('orbit',i===3)
  select('[data-tool]',i);tip()
@@ -189,7 +250,7 @@ function choose(i:number){
 function setZoom(next:number){zoom=Math.round(sat(next,75,275));if(zoom<=100)pan=0;dirty=true;framing()}
 function framing(){
  const top=small.matches?min(54,height*.107):height*.077
- const bottom=small.matches?74:min(150,max(86,height*.162))
+ const bottom=small.matches?108:min(150,max(86,height*.162))
  const length=max(407,val('length')*(11.05+(tie?.25:0)+wetFrame*(.45+1.12*val('curl')/100)))
  const base=min((height-top-bottom)/length,width*.92/435)
  scale=max(.08,base*zoom/100)
@@ -201,21 +262,21 @@ function resize(){
  const box=canvas.getBoundingClientRect()
  width=max(1,box.width);height=max(1,box.height)
  const cap=engine.name==='Canvas'?min(.99,720/height):min(levels[quality].s,engine.name==='WebGL 2'?1.7:2.2)
- ratio=min(3840/width,2800/height,cap)
+ ratio=min(3840/width,2800/height,cap)*(engine.name==='Canvas'?1:dyn)
  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio)
  engine.resize();needsSize=false;framing();dirty=true
 }
 function reload(){
  const p=(engine.name==='WebGPU'?levels:engine.name==='WebGL 2'?levelsGL:levelsCPU)[quality]
- const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,part:val('part')/100},skull,shell)
- const old=salon,key=[style,tie,val('length'),val('volume'),val('curl'),val('part')].join('/')
+ const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,bang,part:val('part')/100},skull,shell)
+ const old=salon,key=[style,tie,bang,val('length'),val('volume'),val('curl'),val('part')].join('/')
  salon=new Salon(g)
  if(old){
   if(old.clips.length&&key!==shapeKey)note('Форма изменилась, заколки сняты')
   salon.transfer(old,key===shapeKey)
  }
  shapeKey=key
- engine.load(g,p.f);updateStyle(true)
+ engine.load(g,p.f);trim.changed=true;skirt.cover(g.rest);updateStyle(true)
  $('#api').textContent=engine.name
  $('#details').textContent=engine.name+' · '+p.g.toLocaleString('ru')+' направляющих · '+(p.g*p.f).toLocaleString('ru')+' волосков · 64 точки на прядь'
  $('#stats').textContent=(p.g*p.f).toLocaleString('ru')+' волосков'
@@ -232,6 +293,7 @@ function uniforms(){
    engine.count,scalePx,0,f.spin,f.mouse[0],f.mouse[1],f.motion[0],f.motion[1],f.radius,f.tool,+f.grab,+f.fresh,
    f.time,f.stiffness,f.wind,life.pose.breath,width/height,life.pose.yaw,light,life.pose.pitch,f.tilt,f.power,tie,settings.heat])
  vec[22]=life.pose.blink
+ vec.set([life.pose.smile,life.pose.brow,life.pose.shift,val('highlights')/100,hem,val('flyaways')/100,0,0,...eye],44)
  return vec
 }
 let pointer:number|null=null,mode='',lastX=0,lastY=0,pinchDist=0,pinchZoom=0
@@ -243,7 +305,7 @@ function release(){
 }
 function ring(x:number,y:number){
  if((!f.grab&&f.tool===0)||mode==='orbit'||mode==='pan'||f.tool===3){hideRing();return}
- const w=f.tool===0?22:f.tool===4||f.tool===7?48:sat(f.radius*scale*(f.tool===1?3.1:3.24),42,205)
+ const w=f.tool===0?22:f.tool===4||f.tool===7||f.tool===8?48:f.tool===9?max(24,f.radius*scale*2):sat(f.radius*scale*(f.tool===1?3.1:3.24),42,205)
  if(f.tool===1&&hypot(f.motion[0],f.motion[1])>.1)brush.style.setProperty('--teeth',Math.atan2(f.motion[1],f.motion[0])-Math.PI/2+'rad')
  if(f.tool===6)brush.style.setProperty('--direction',Math.atan2(f.motion[1],f.motion[0])+'rad')
  Object.assign(brush.style,{display:'flex',left:x+'px',top:y+'px',width:w+'px',height:w+'px'})
@@ -252,8 +314,9 @@ function ring(x:number,y:number){
 function setMouse(x:number,y:number){
  f.mouse[0]=(x-width*.5)/scale+focusY*f.right[1]
  f.mouse[1]=(y-height*.5)/scale+focusY*f.down[1]
- f.radius=max(val('radius'),16/scale)
+ f.radius=brushSize()
 }
+function brushSize(){return f.tool===9?max(val('dab'),9/scale):max(val('radius'),16/scale)}
 function distance(){const [a,b]=Array.from(points.values());return hypot(a[0]-b[0],a[1]-b[1])}
 function local(e:PointerEvent){const r=touch.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 touch.oncontextmenu=e=>e.preventDefault()
@@ -272,7 +335,9 @@ touch.onpointerdown=e=>{
   f.motion=(f.tool===2||f.tool===6)?[rx>0?-1:1,0,0]:[0,0,0]
   if(f.tool===4){headX=turnX;headY=turnY;shake=-1}
   if(f.tool===7){pin();f.grab=f.fresh=false}
-  if(f.tool===1||f.tool===5||f.tool===6)salon?.checkpoint()
+  if(f.tool===1||f.tool===5||f.tool===6||f.tool>=8)salon?.checkpoint()
+  if(f.tool===8){cutFrom=[f.mouse[0]-9,f.mouse[1]];snip([f.mouse[0]+9,f.mouse[1]]);cutFrom=[f.mouse[0],f.mouse[1]]}
+  if(f.tool===9&&salon?.dye(positions(),f,.03,dyeColour()))updateStyle()
   if(f.tool===5&&salon?.paint(positions(),f,.045,settings))updateStyle()
   touch.classList.add('held')
  }else{f.mouse=[5000,5000,0];f.motion=[0,0,0]}
@@ -297,6 +362,7 @@ touch.onpointermove=e=>{
   const s=hypot(dx,dy);if(s<280){f.motion=[sat(f.motion[0]+dx/scale*.57,-23,23),sat(f.motion[1]+dy/scale*.57,-23,23),0]}
  }
  setMouse(x,y);ring(x,y);if(!paused)wake()
+ if(f.grab&&f.tool===8&&hypot(f.mouse[0]-cutFrom[0],f.mouse[1]-cutFrom[1])>2)snip([f.mouse[0],f.mouse[1]])
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])touch.addEventListener(type,e=>{
  const id=(e as PointerEvent).pointerId;if(points.has(id))release()
@@ -321,15 +387,19 @@ document.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible'))){e.preventDefault();pause(!paused)}
  if(e.code==='KeyZ'&&!f.grab)undoStroke()
- if(e.code==='KeyR')reset()
+ if(e.code==='KeyR'){reset();writeLook()}
  if(e.code==='KeyF')toggleFocus()
  if(e.code==='KeyP'&&f.tool===0&&f.grab)pin()
- if(/^[1-8]$/.test(e.key))choose(+e.key-1)
+ if(/^[0-9]$/.test(e.key))choose((+e.key+9)%10)
+ if(e.code==='BracketLeft'||e.code==='BracketRight'){
+  const i=input(f.tool===9?'dab':'radius');i.value=String(+i.value+(e.code==='BracketLeft'?-4:4));label(i)
+ }
 })
 function snapshot(){
  if(!run||saving)return
  saving=true
  try{
+  if(dyn<1){dyn=1;calm=0;tried=null;resize()}
   engine.render(uniforms(),f)
   const copy=document.createElement('canvas')
   copy.height=canvas.height;copy.width=min(canvas.width,Math.round(canvas.height*.94))
@@ -337,7 +407,7 @@ function snapshot(){
   ctx.drawImage(canvas,-(canvas.width-copy.width)/2,0)
   copy.toBlob(b=>{
    if(!b){note('Не удалось создать снимок');return}
-   const link=document.createElement('a');link.download='Silk-3.5.1-'+cuts[style].name+'-'+val('length')+'.png'
+   const link=document.createElement('a');link.download='Silk-3.7-'+cuts[style].name+'-'+val('length')+'.png'
    link.href=URL.createObjectURL(b);document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000);note('Снимок готов')
   })
@@ -351,6 +421,14 @@ function meter(now:number){
  if(now-firstFrame>=750){
   const fps=Math.round(samples*1000/(now-firstFrame))
   $('#fps').textContent=fps+' FPS';firstFrame=now;samples=0
+  // Dynamic resolution: render fewer pixels while the frame rate is well below
+  // the display refresh, then return to full resolution when there is headroom.
+  // A step down that does not raise the frame rate is undone: the limit is elsewhere.
+  hz=max(hz,fps)
+  if(tried){const [was,before]=tried;tried=null;if(fps<before*1.08){dyn=was;hold=20;needsSize=true;return}}
+  if(hold>0)hold--
+  else if(fps<.72*hz&&dyn>.62){tried=[dyn,fps];dyn=max(.62,dyn*.86);calm=0;needsSize=true}
+  else if(fps>=.94*hz&&dyn<1&&++calm>=3){dyn=min(1,dyn*1.08);calm=0;needsSize=true}
  }
  samples++
 }
@@ -370,12 +448,13 @@ function tick(now:number){
   if(aim!==null){const d=aim-yaw;yaw+=d*(1-Math.exp(-dt*9));if(abs(d)<.003){yaw=aim;aim=null}dirty=true}
   Object.assign(f,camera(yaw,pitch))
   f.wind=val('wind')/100;f.stiffness=val('spring')/100
-  f.radius=max(val('radius'),16/scale)
+  f.radius=brushSize()
   settings.heat=val('heat')/100;settings.power=f.power=val('pressure')/100;settings.hold=val('hold')/100
   // The model is alive while the scene runs: the simulation no longer sleeps.
   if(!paused&&!guide.open){
    if(engine instanceof SilkGPU&&(f.tool===1||f.tool>=5||f.grab&&f.tool===0))engine.capture(now)
    if(salon?.paint(positions(),f,dt,settings))updateStyle()
+   if(f.grab&&f.tool===9&&salon?.dye(positions(),f,dt,dyeColour()))updateStyle()
    sleep+=dt;acc+=dt
    while(acc>=1/120){
     acc-=1/120;f.time+=1/120
@@ -391,12 +470,18 @@ function tick(now:number){
     vx+=((headX-turnX)*k-c*vx)/120;vy+=((headY-turnY)*k-c*vy)/120
     turnX+=vx/120;turnY+=vy/120
     f.spin=nod+life.pose.sway+turnX;f.tilt=turnY
-    engine.step(uniforms(),f);skirt.step(f)
+    // The skirt picks first; while it is held the hair is not grabbed.
+    skirt.step(f)
+    const grab=f.grab;if(skirt.held>=0)f.grab=false
+    engine.step(uniforms(),f);f.grab=grab
+    if(trim.count)trim.step(shell)
     if(!f.grab||(f.tool!==2&&f.tool!==6)){f.motion[0]*=.39;f.motion[1]*=.39}
     f.fresh=false;dirty=true
    }
   }
   if(dirty){
+   const u=uniforms()
+   engine.fall(trim,trim.count?trim.light(f.right,f.down,f.view,[u[12],u[13],u[14]]):null)
    engine.pose(skirt.disp,life.pose);engine.render(uniforms(),f);dirty=false;meter(now)
    if(engine instanceof SilkGPU){
     queued++;engine.device.queue.onSubmittedWorkDone().then(()=>queued--,()=>queued--)
@@ -441,4 +526,4 @@ async function start(index:number){
  }
  $('#loading p').textContent='Не удалось загрузить сцену'
 }
-initButtons();reset();start(location.hash==='#webgl'?1:location.hash==='#cpu'?2:0)
+initButtons();reset();readLook();start(location.hash==='#webgl'?1:location.hash==='#cpu'?2:0)

@@ -35,7 +35,7 @@ export class Jewels{
     M[k+9]=6
    }
   }
-  if(tie){
+  if(tie===1||tie===2){
    for(let n=0;n<3;n++)ring(n,[0,tie===1?184:82,(tie===1?103:127)+6*(n-1)],[1,0,0],[0,1,0],[0,0,1],19,19,n===1?5.4:2.9,n===1?trim:gold,this.start)
   }
   clips.forEach((v,i)=>{
