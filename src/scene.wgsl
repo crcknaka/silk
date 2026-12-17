@@ -37,10 +37,36 @@ fn shadow(q:vec3f)->f32{
  }
  return exp(-tau*19./e.info.x);
 }
-@vertex fn skin(@location(0) pos:vec3f,@location(1) nor:vec3f,@location(2) color:vec4f)->Film{
+@group(1) @binding(0) var atlas:texture_2d<f32>;
+@group(1) @binding(1) var atlasSampler:sampler;
+@group(1) @binding(2) var<storage,read> skirt:array<vec4f>;
+// Skirt particle offsets on a 32 x 10 ring grid, sampled bilinearly.
+fn skirtAt(g:vec2f)->vec3f{
+ let c0=floor(g.x);let r0=min(floor(g.y),8.);let fc=g.x-c0;let fr=clamp(g.y-r0,0.,1.);
+ let a=u32((i32(c0)%32+32)%32);let b=(a+1u)%32u;let j=u32(r0);
+ let top=mix(skirt[j*32u+a].xyz,skirt[j*32u+b].xyz,fc);
+ let bottom=mix(skirt[(j+1u)*32u+a].xyz,skirt[(j+1u)*32u+b].xyz,fc);
+ return mix(top,bottom,fr);
+}
+fn gaze(d:vec3f)->vec3f{
+ let cy=cos(e.screen.y);let sy=sin(e.screen.y);let cp=cos(e.screen.w);let sp=sin(e.screen.w);
+ let r=vec3f(d.x*cy+d.z*sy,d.y,d.z*cy-d.x*sy);
+ return vec3f(r.x,r.y*cp-r.z*sp,r.y*sp+r.z*cp);
+}
+struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1) uv:vec2f,
+ @location(2) light:vec2f, @location(3) @interpolate(flat) mat:f32 }
+@vertex fn skin(@location(0) rest:vec3f,@location(1) bind:vec3f,@location(2) color:vec4f,@location(3) uv:vec2f,@location(4) anim:vec4f)->Body{
+ // Blink morph, eye rotation, skirt and breathing, then the head turn.
+ var pos=rest;var nor=bind;
+ if(anim.w>.5&&anim.w<1.5){pos+=anim.xyz*e.info.z;}
+ else if(anim.w>1.5&&anim.w<2.5){pos=anim.xyz+gaze(pos-anim.xyz);nor=gaze(nor);}
+ else if(anim.w>2.5){pos+=skirtAt(anim.xy);}
+ let swell=1.4*smoothstep(250.,320.,pos.y)*(1.-smoothstep(470.,610.,pos.y))*e.sim.w;
+ let rise=1.2*smoothstep(236.,300.,pos.y)*(1.-smoothstep(560.,690.,pos.y))*e.sim.w;
+ pos+=nor*swell-vec3f(0.,rise,0.);
  let bs=sin(e.info.w);let bc=cos(e.info.w);
  let x=mat3x3f(vec3f(bc,0.,-bs),vec3f(0.,1.,0.),vec3f(bs,0.,bc));
- let t=1.-smoothstep(193.,232.,pos.y);
+ let t=1.-smoothstep(205.,255.,pos.y);
  let q=mix(pos,x*pos,t);
  let n=mix(nor,x*nor,t);
  let l=e.sun.xyz;let v=e.view.xyz;
@@ -50,15 +76,23 @@ fn shadow(q:vec3f)->f32{
  var d=.44+.66*max(0.,(lam+.22)/1.22)-.11*n.y;
  var spec=pow(max(0.,nh),36.)*.125;
  if(color.w<.5){
-  d*=.92-.28*smoothstep(174.,217.,q.y)-.12*(1.-smoothstep(59.,106.,q.y));spec+=.14*rim;
+  d*=.98-.2*smoothstep(214.,236.,q.y)*(1.-.75*smoothstep(250.,320.,q.y));spec=.04*pow(max(0.,nh),24.)+.06*rim;
  }else if(color.w<1.5){d=.69;spec=.01;}
  else if(color.w<2.5){d=.45+.58*lam+.82*rim;spec=pow(abs(nh),12.);}
+ else if(color.w>3.5&&color.w<4.5){spec=pow(max(0.,nh),80.)*.6;}
  else {d=.59+.57*max(0.,lam)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
- let attenuation=.66+.34*shadow(q);
- let c=(color.rgb*d+vec3f(spec))*attenuation*e.sun.w;
- return Film(project(q),vec4f(c,1.));
+ let k=(.66+.34*shadow(q))*e.sun.w;
+ return Body(project(q),color.rgb,uv,vec2f(d,spec)*k,color.w);
 }
-@fragment fn solid(i:Film)->@location(0) vec4f{return i.col;}
+// Brows and lashes are cards: their alpha becomes MSAA coverage.
+@fragment fn solid(i:Body)->@location(0) vec4f{
+ let t=textureSample(atlas,atlasSampler,i.uv);
+ var base=i.col;var alpha=1.;
+ if(i.mat>.5&&i.mat<1.5){if(t.a<.04){discard;}base=t.rgb/t.a;alpha=t.a;}
+ else if(i.mat<2.5||(i.mat>3.5&&i.mat<4.5)){if(t.a>.5){base=t.rgb/t.a;}}
+ if(i.mat<.5){base*=vec3f(1.13,1.,.88);}else if(i.mat>3.5&&i.mat<4.5){base*=.86;}
+ return vec4f(base*i.light.x+vec3f(i.light.y),alpha);
+}
 @vertex fn fibre(@builtin(vertex_index) vi:u32,@builtin(instance_index) strand:u32,
  @location(0) A:vec4f,@location(1) B:vec4f)->Film{
  let j=vi/2u;let id=strand/u32(e.dye.w);

@@ -3,6 +3,7 @@ import {N,sat,unit,ease,V,sin,cos} from './base'
 import {Lighting} from './light'
 import {Groom,fibers} from './groom'
 import {Frame,Dynamics} from './physics'
+import {deform,Pose} from './life'
 const {abs,min,max,sqrt,exp,pow}=Math
 export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,lighting:Lighting,F:Float32Array){
  const {right:R,down:U,view:V}=viewer
@@ -16,22 +17,25 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
  }
  const {vertices:M,indices:I}=model,vert=new Float32Array(M.length)
  for(let k=0;k<M.length;k+=10){
-  const y=M[k+1],a=viewer.spin*ease(232,193,y),c=cos(a),b=sin(a)
+  const y=M[k+1],a=viewer.spin*ease(255,205,y),c=cos(a),b=sin(a)
   const x=M[k]*c+M[k+2]*b,z=M[k+2]*c-M[k]*b,nx=M[k+3]*c+M[k+5]*b,ny=M[k+4],nz=M[k+5]*c-M[k+3]*b,mat=M[k+9]
   const nd=nx*L[0]+ny*L[1]+nz*L[2],nh=nx*H[0]+ny*H[1]+nz*H[2],nv=nx*V[0]+ny*V[1]+nz*V[2]
   let d=.44+.66*max(0,(nd+.22)/1.22)-.11*ny,spec=pow(max(0,nh),36)*.125
   const rim=pow(1-sat(nv),3)
   if(mat===0){
-   d*=.92-.28*ease(174,217,y)-.12*ease(106,59,y)
-   spec+=.14*rim
+   d*=.98-.2*ease(214,236,y)*(1-.75*ease(250,320,y))
+   spec=.06*pow(max(0,nh),24)+.1*rim
   }else if(mat===1){d=.69;spec=.01}
   else if(mat===2){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12)}
+  else if(mat===4){spec=pow(max(0,nh),80)*.6}
   else{d= .59+.57*max(0,nd)-.47*ny;spec=.10*rim+.10*pow(max(0,nh),10)}
   vert[k]=X+s*(x*R[0]+(y-Y)*R[1]+z*R[2]);vert[k+1]=Y0+s*(x*U[0]+(y-Y)*U[1]+z*U[2]);vert[k+2]=x*V[0]+(y-Y)*V[1]+z*V[2]
   for(let j=0;j<3;j++)vert[k+3+j]=255*(d*M[k+6+j]+spec)*exposure
  }
  for(let k=0;k<I.length;k+=3){
-  let a=I[k]*10,b=I[k+1]*10,c=I[k+2]*10,x=vert[a],y=vert[a+1],bx=vert[b],by=vert[b+1],cx=vert[c],cy=vert[c+1]
+  let a=I[k]*10,b=I[k+1]*10,c=I[k+2]*10
+  if(M[a+9]===1)continue
+  let x=vert[a],y=vert[a+1],bx=vert[b],by=vert[b+1],cx=vert[c],cy=vert[c+1]
   const xa=max(0,Math.ceil(min(x,bx,cx))),xb=min(w-1,Math.floor(max(x,bx,cx))),ya=max(0,Math.ceil(min(y,by,cy))),yb=min(h-1,Math.floor(max(y,by,cy)))
   const det=(bx-x)*(cy-y)-(cx-x)*(by-y)
   if(abs(det)<.00001)continue
@@ -88,7 +92,7 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
 }
 export class SilkCPU{
  name='Canvas';canvas:HTMLCanvasElement;ctx:CanvasRenderingContext2D;model:any
- image:ImageData;count:number;per:number;sim:Dynamics;light:Lighting;fibers:Float32Array
+ image:ImageData;count:number;posed:{skirt:Float32Array,pose:Pose}|null=null;per:number;sim:Dynamics;light:Lighting;fibers:Float32Array
  constructor(c:HTMLCanvasElement){this.canvas=c;this.ctx=c.getContext('2d',{alpha:false})!}
  init(mesh:any){this.model=mesh}
  resize(){this.image=this.ctx.createImageData(this.canvas.width,this.canvas.height)}
@@ -97,8 +101,10 @@ export class SilkCPU{
   this.count=g.count;this.per=per;this.fibers=fibers(g.count,per)
  }
  step(_:Float32Array,f:Frame){this.sim.step(f)}
+ pose(skirt:Float32Array,pose:Pose){this.posed={skirt,pose}}
  render(values:Float32Array,f:Frame){
-  const rgb=draw(this.model,this.sim.groom,this.sim,f,{
+  const model=this.posed?deform(this.model,this.posed.pose,this.posed.skirt):this.model
+  const rgb=draw(model,this.sim.groom,this.sim,f,{
    w:this.canvas.width,h:this.canvas.height,s:values[21],Y:values[11],per:this.per,L:values.slice(12,15),C:values.slice(16,19).map(x=>x*255),bg:values[38],exposure:values[15]
   },this.light,this.fibers)
   for(let i=0,k=0;i<rgb.length;i+=3,k+=4){

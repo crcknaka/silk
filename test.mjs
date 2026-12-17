@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 const here=fileURLToPath(new URL('.',import.meta.url))
-const src=['base','model','groom','physics','light','software'].map(s=>'export * from "./src/'+s+'"').join('\n')
-const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',write:false})
+const src=['base','model','groom','physics','light','software','life'].map(s=>'export * from "./src/'+s+'"').join('\n')
+const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',write:false,loader:{'.bin':'binary','.webp':'binary'}})
 const lib={exports:{}}
 new Function('module',bundled.outputFiles[0].text)(lib)
-const {N,signature,groom,frame,Dynamics,camera,Lighting,fibers,ease,portrait,levels,draw,unit}=lib.exports
+const {N,signature,groom,frame,Dynamics,camera,Lighting,fibers,ease,portrait,levels,draw,unit,Skirt,Life,COLS,ROWS,deform}=lib.exports
 const mesh=portrait()
 assert.equal(mesh.vertices.length%10,0)
 assert(mesh.vertices.every(Number.isFinite))
@@ -94,3 +94,41 @@ assert.equal(first,sample(0))
 assert.notEqual(first,sample(Math.PI))
 console.log('Deterministic software rendering and 180 degree turn OK')
 console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
+
+// Idle life and the skirt.
+{
+ const body=portrait(),kinds=[0,0,0,0]
+ for(let i=3;i<body.anim.length;i+=4)kinds[body.anim[i]]++
+ assert(kinds[1]>100,'blink morph');assert(kinds[2]>50,'eye pivots')
+ const skirt=new Skirt(body)
+ for(let i=3;i<body.anim.length;i+=4)if(body.anim[i]===3)kinds[3]++
+ assert(kinds[3]>500,'skirt vertices')
+ const g=frame();Object.assign(g,camera(Math.PI,.05))
+ const radial=k=>Math.hypot(skirt.pos[k*3],skirt.pos[k*3+2]-skirt.cz)
+ let moved=0,inside=0
+ g.wind=1
+ for(let n=0;n<360;n++){g.time+=1/120;skirt.step(g)}
+ for(let k=COLS;k<COLS*ROWS;k++){
+  moved=Math.max(moved,Math.hypot(skirt.disp[k*4],skirt.disp[k*4+1],skirt.disp[k*4+2]))
+  if(radial(k)<skirt.radius[k]*.999)inside++
+ }
+ assert(skirt.disp.every(Number.isFinite));assert(moved>8,'wind moves the skirt');assert.equal(inside,0)
+ g.wind=0
+ for(let n=0;n<1200;n++){g.time+=1/120;skirt.step(g)}
+ const settled=Math.max(...Array.from(skirt.disp).map(Math.abs))
+ assert(settled<4,'skirt settles: '+settled)
+ // Grab the hem in front and pull it sideways.
+ const k=(ROWS-1)*COLS+COLS/2,x=skirt.pos[k*3],y=skirt.pos[k*3+1],z=skirt.pos[k*3+2]
+ Object.assign(g,{grab:true,fresh:true,tool:0,mouse:[x*g.right[0]+y*g.right[1]+z*g.right[2],x*g.down[0]+y*g.down[1]+z*g.down[2],0],radius:36})
+ skirt.step(g);g.fresh=false;assert(skirt.held>=0,'hem picked')
+ g.mouse[0]+=60
+ for(let n=0;n<120;n++){g.time+=1/120;skirt.step(g)}
+ const pulled=Math.hypot(...[0,1,2].map(c=>skirt.disp[skirt.held*4+c]))
+ assert(pulled>25,'hem follows the pointer: '+pulled)
+ const life=new Life(),h=frame();let closed=0
+ for(let n=0;n<120*10;n++){h.time+=1/120;life.step(h,1/120);closed=Math.max(closed,life.pose.blink)}
+ assert(closed>.95,'blinks')
+ const posed=deform(body,{...life.pose,blink:1},skirt.disp)
+ assert(posed.vertices.every(Number.isFinite))
+ console.log('Life: blink',kinds[1],'vertices, skirt',kinds[3],'vertices, wind',moved.toFixed(1),'mm, settles to',settled.toFixed(2),'mm, pulled',pulled.toFixed(1),'mm')
+}

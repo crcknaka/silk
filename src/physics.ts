@@ -16,23 +16,23 @@ export function cell(x:number,y:number,z:number){
 export function collide(p:Float32Array,k:number,side:number){
  let x=p[k],y=p[k+1],z=p[k+2]
  if(y<234){
-  const u=x/83,v=(y-110)/112,w=z/102,r=u*u+v*v+w*w
+  const u=x/82,v=(y-110)/112,w=(z-4)/90,r=u*u+v*v+w*w
   if(r<1){
-   const f=1/sqrt(r+.00001);x*=f;y=110+(y-110)*f;z*=f
+   const f=1/sqrt(r+.00001);x*=f;y=110+(y-110)*f;z=4+(z-4)*f
   }
   if(y>126&&z<0&&abs(x)<21){
-   z=min(z,-114+0.07*x*x+.027*(y-151)**2)
+   z=min(z,-110+0.07*x*x+.027*(y-151)**2)
   }
  }
- if(y>165&&y<295){
-  const d=x*x+(z-4)*(z-4)
-  if(d<62*62){const r=62/sqrt(.0001+d);x*=r;z=4+(z-4)*r}
+ if(y>195&&y<300){
+  const d=x*x+(z-26)*(z-26)
+  if(d<52*52){const r=52/sqrt(.0001+d);x*=r;z=26+(z-26)*r}
  }
  if(y>245&&abs(x)<225){
-  const h=ease(249+abs(x)*.25,317+abs(x)*.24,y)
-  const back=side>0?96:138
-  const depth=back*h*sqrt(max(0,1-(x/225)**2))
-  if(depth>0&&abs(z)<depth)z=side*depth
+  // Back and chest of the model, sloping from the shoulders to the bust.
+  const w=ease(249+abs(x)*.25,317+abs(x)*.24,y)*sqrt(max(0,1-(x/225)**2))
+  const back=(108+14*ease(290,400,y))*w,front=-(38+64*ease(300,480,y))*w
+  if(z>front&&z<back)z=side>0?back:front
  }
  p[k]=x;p[k+1]=y;p[k+2]=z
 }

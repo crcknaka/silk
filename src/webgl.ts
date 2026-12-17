@@ -2,6 +2,8 @@ import {Groom,fibers} from './groom'
 import {Lighting} from './light'
 import {Frame,Dynamics} from './physics'
 import {N,V} from './base'
+import type {Mesh} from './model'
+import {COLS,ROWS} from './life'
 const header=`#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -32,21 +34,54 @@ const portraitShader=header+`
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
-out vec4 col;
+layout(location=3) in vec2 coord;
+layout(location=4) in vec4 anim;
+uniform sampler2D skirtTex;
+out vec3 col;out vec2 uv;out vec2 light;flat out float mat;
+vec3 skirtAt(vec2 g){
+ float c0=floor(g.x),r0=min(floor(g.y),8.),fc=g.x-c0,fr=clamp(g.y-r0,0.,1.);
+ int a=(int(c0)%32+32)%32,b=(a+1)%32,j=int(r0);
+ vec3 top=mix(texelFetch(skirtTex,ivec2(a,j),0).xyz,texelFetch(skirtTex,ivec2(b,j),0).xyz,fc);
+ vec3 bottom=mix(texelFetch(skirtTex,ivec2(a,j+1),0).xyz,texelFetch(skirtTex,ivec2(b,j+1),0).xyz,fc);
+ return mix(top,bottom,fr);
+}
+vec3 gaze(vec3 d){
+ float cy=cos(u[9].y),sy=sin(u[9].y),cp=cos(u[9].w),sp=sin(u[9].w);
+ vec3 r=vec3(d.x*cy+d.z*sy,d.y,d.z*cy-d.x*sy);
+ return vec3(r.x,r.y*cp-r.z*sp,r.y*sp+r.z*cp);
+}
 void main(){
- float a=cos(u[5].w),b=sin(u[5].w),t=1.-smoothstep(193.,232.,position.y);
+ vec3 pos=position,nor=normal;
+ if(anim.w>.5&&anim.w<1.5)pos+=anim.xyz*u[5].z;
+ else if(anim.w>1.5&&anim.w<2.5){pos=anim.xyz+gaze(pos-anim.xyz);nor=gaze(nor);}
+ else if(anim.w>2.5)pos+=skirtAt(anim.xy);
+ float swell=1.4*smoothstep(250.,320.,pos.y)*(1.-smoothstep(470.,610.,pos.y))*u[8].w;
+ float rise=1.2*smoothstep(236.,300.,pos.y)*(1.-smoothstep(560.,690.,pos.y))*u[8].w;
+ pos+=nor*swell-vec3(0.,rise,0.);
+ float a=cos(u[5].w),b=sin(u[5].w),t=1.-smoothstep(205.,255.,pos.y);
  mat3 rx=mat3(a,0.,-b,0.,1.,0.,b,0.,a);
- vec3 q=mix(position,rx*position,t),n=mix(normal,rx*normal,t);
+ vec3 q=mix(pos,rx*pos,t),n=mix(nor,rx*nor,t);
  vec3 l=u[3].xyz,v=u[2].xyz;
  float nd=dot(n,l),nh=dot(n,normalize(l+v)),nv=abs(dot(n,v)),rim=pow(clamp(1.-nv,0.,1.),3.);
  float d=.44+.66*max(0.,(nd+.22)/1.22)-.11*n.y,spec=pow(max(0.,nh),36.)*.125;
  if(tint.w<.5){
-  d*=.92-.28*smoothstep(174.,217.,q.y)-.12*(1.-smoothstep(59.,106.,q.y));spec+=.14*rim;
+  d*=.98-.2*smoothstep(214.,236.,q.y)*(1.-.75*smoothstep(250.,320.,q.y));spec=.04*pow(max(0.,nh),24.)+.06*rim;
  }else if(tint.w<1.5){d=.69;spec=.01;}
  else if(tint.w<2.5){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12.);}
+ else if(tint.w>3.5&&tint.w<4.5){spec=pow(max(0.,nh),80.)*.6;}
  else {d=.59+.57*max(0.,nd)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
- col=vec4((tint.rgb*d+vec3(spec))*u[3].w,1.);
+ col=tint.rgb;uv=coord;light=vec2(d,spec)*u[3].w;mat=tint.w;
  gl_Position=project(q);
+}`
+const portraitFinish=header+`
+uniform sampler2D atlas;
+in vec3 col;in vec2 uv;in vec2 light;flat in float mat;out vec4 color;
+void main(){
+ vec4 t=texture(atlas,uv);vec3 base=col;float alpha=1.;
+ if(mat>.5&&mat<1.5){if(t.a<.04)discard;base=t.rgb/t.a;alpha=t.a;}
+ else if((mat<2.5||(mat>3.5&&mat<4.5))&&t.a>.5)base=t.rgb/t.a;
+ if(mat<.5)base*=vec3(1.13,1.,.88);else if(mat>3.5&&mat<4.5)base*=.86;
+ color=vec4(base*light.x+vec3(light.y),alpha);
 }`
 const hairShader=header+`
 layout(location=0) in vec4 A;
@@ -74,10 +109,10 @@ in vec4 col;out vec4 color;
 void main(){if(col.a<.02)discard;color=col;}`
 export class SilkGL{
  name='WebGL 2';canvas:HTMLCanvasElement;gl:WebGL2RenderingContext;count=0;per=0
- programs:WebGLProgram[]=[];body:WebGLVertexArrayObject;hair:WebGLVertexArrayObject;buffer:WebGLBuffer;tex:WebGLTexture
+ programs:WebGLProgram[]=[];body:WebGLVertexArrayObject;hair:WebGLVertexArrayObject;buffer:WebGLBuffer;tex:WebGLTexture;skirt:WebGLTexture
  indexCount:number;sim:Dynamics;light:Lighting
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas}
- init(mesh:{vertices:Float32Array,indices:Uint32Array}){
+ init(mesh:Mesh){
   const gl=this.gl=this.canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})!
   if(!gl)throw Error('WebGL 2 unavailable')
   function program(vs:string,fs:string){
@@ -91,20 +126,48 @@ export class SilkGL{
    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'GLSL link')
    return p
   }
-  this.programs=[program(background,paint),program(portraitShader,finish),program(hairShader,finish)]
+  this.programs=[program(background,paint),program(portraitShader,portraitFinish),program(hairShader,finish)]
   this.indexCount=mesh.indices.length
   this.body=gl.createVertexArray()!;gl.bindVertexArray(this.body)
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
   for(let i=0;i<3;i++){gl.vertexAttribPointer(i,i===2?4:3,gl.FLOAT,false,40,12*i);gl.enableVertexAttribArray(i)}
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.uvs,gl.STATIC_DRAW)
+  gl.vertexAttribPointer(3,2,gl.FLOAT,false,8,0);gl.enableVertexAttribArray(3)
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.anim,gl.STATIC_DRAW)
+  gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(4)
   this.hair=gl.createVertexArray()!;gl.bindVertexArray(this.hair)
   this.buffer=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer)
   for(let i=0;i<2;i++){gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);gl.enableVertexAttribArray(i)}
   gl.bindVertexArray(null)
+  // Skin atlas on unit 1. A transparent texel selects the baked vertex colours.
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+  if(mesh.atlas){
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mesh.atlas[0]);gl.generateMipmap(gl.TEXTURE_2D)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+  }else{
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  }
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  // Skirt particle offsets on unit 2.
+  gl.activeTexture(gl.TEXTURE2);this.skirt=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.skirt)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,COLS,ROWS,0,gl.RGBA,gl.FLOAT,new Float32Array(COLS*ROWS*4))
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+  gl.useProgram(this.programs[1]);gl.uniform1i(gl.getUniformLocation(this.programs[1],'atlas'),1)
+  gl.uniform1i(gl.getUniformLocation(this.programs[1],'skirtTex'),2)
+  gl.activeTexture(gl.TEXTURE0)
   this.tex=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.tex)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
  }
  resize(){this.gl.viewport(0,0,this.canvas.width,this.canvas.height)}
+ pose(skirt:Float32Array,_?:unknown){
+  const gl=this.gl
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.skirt)
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,COLS,ROWS,gl.RGBA,gl.FLOAT,skirt)
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.tex)
+ }
  load(g:Groom,per:number){
   this.sim=new Dynamics(g);this.light=new Lighting(g.count)
   this.count=g.count;this.per=per
@@ -127,12 +190,14 @@ export class SilkGL{
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N*2,this.count,gl.RGBA,gl.FLOAT,data)
   const use=(index:number)=>{
    const p=this.programs[index];gl.useProgram(p)
-   const len=index===0?40:24
+   const len=40
    gl.uniform4fv(gl.getUniformLocation(p,'u[0]'),values.subarray(0,len))
   }
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT)
   use(0);gl.drawArrays(gl.TRIANGLES,0,3)
-  gl.enable(gl.DEPTH_TEST);use(1);gl.bindVertexArray(this.body);gl.drawElements(gl.TRIANGLES,this.indexCount,gl.UNSIGNED_INT,0)
+  gl.enable(gl.DEPTH_TEST);use(1);gl.bindVertexArray(this.body)
+  if(gl.getContextAttributes()?.antialias)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+  gl.drawElements(gl.TRIANGLES,this.indexCount,gl.UNSIGNED_INT,0);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   use(2);gl.bindVertexArray(this.hair);gl.uniform1i(gl.getUniformLocation(this.programs[2],'dataTex'),0)
   if(gl.getContextAttributes()?.antialias)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   else {gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}

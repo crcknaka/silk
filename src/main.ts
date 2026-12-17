@@ -1,7 +1,8 @@
 import {shades,lights,levels,PI,sin,cos,min,max,abs,hypot,sat,unit,camera,mix,V} from './base'
 import {groom} from './groom'
 import {frame,Frame} from './physics'
-import {portrait} from './model'
+import {portrait,textures} from './model'
+import {Life,Skirt} from './life'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
 import {SilkCPU} from './software'
@@ -25,7 +26,8 @@ function val(id:string){
  if(Number.isFinite(value))return value
  return Number(slider.defaultValue)||0
 }
-const mesh=portrait(),f=frame()
+const mesh=portrait(),skirt=new Skirt(mesh),f=frame()
+let life=new Life()
 let engine:SilkGPU|SilkGL|SilkCPU
 let canvas=$<HTMLCanvasElement>('#hair')
 const vec=new Float32Array(40)
@@ -106,7 +108,7 @@ function initButtons(){
  $('#photo').onclick=snapshot
 }
 function reset(){
- release();f.time=f.spin=0;shake=-1;aim=null;orbit(false)
+ release();f.time=f.spin=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life()
  yaw=-.19;pitch=.076;pan=0;zoom=100;pause(false)
  rangeList.forEach(i=>{i.value=i.defaultValue;label(i)})
  applyCut(1);applyColor(2);applyLight(0);choose(0);applyQuality(quality);needsSize=true
@@ -168,7 +170,8 @@ function uniforms(){
  vec.set([...f.right,scalePx*2/canvas.width,...f.down,scalePx*2/canvas.height,...f.view,focusY,
    ...sun,a[4]*val('power')/100,c[1]/255,c[2]/255,c[3]/255,engine.per,
    engine.count,scalePx,0,f.spin,f.mouse[0],f.mouse[1],f.motion[0],f.motion[1],f.radius,f.tool,+f.grab,+f.fresh,
-   f.time,f.stiffness,f.wind,0,width/height,0,light,0])
+   f.time,f.stiffness,f.wind,life.pose.breath,width/height,life.pose.yaw,light,life.pose.pitch])
+ vec[22]=life.pose.blink
  return vec
 }
 let pointer:number|null=null,mode='',lastX=0,lastY=0,pinchDist=0,pinchZoom=0
@@ -291,21 +294,25 @@ function tick(now:number){
   if(aim!==null){const d=aim-yaw;yaw+=d*(1-Math.exp(-dt*9));if(abs(d)<.003){yaw=aim;aim=null}dirty=true}
   Object.assign(f,camera(yaw,pitch))
   f.wind=val('wind')/100;f.stiffness=val('spring')/100
-  if(!paused&&!guide.open&&(sleep<3.6||f.wind||f.grab||shake>=0)){
+  // The model is alive while the scene runs: the simulation no longer sleeps.
+  if(!paused&&!guide.open){
    sleep+=dt;acc+=dt
    while(acc>=1/120){
     acc-=1/120;f.time+=1/120
+    life.step(f,1/120)
+    let nod=0
     if(shake>=0){
-     const u=f.time-shake;f.spin=.58*sin(6.7*u)*sin(PI*min(1,u/1.76))
-     if(u>=1.76){shake=-1;f.spin=0}
+     const u=f.time-shake;nod=.58*sin(6.7*u)*sin(PI*min(1,u/1.76))
+     if(u>=1.76)shake=-1
     }
-    engine.step(uniforms(),f)
+    f.spin=nod+life.pose.sway
+    engine.step(uniforms(),f);skirt.step(f)
     if(!f.grab||f.tool!==2){f.motion[0]*=.39;f.motion[1]*=.39}
     f.fresh=false;dirty=true
    }
   }
   if(dirty){
-   engine.render(uniforms(),f);dirty=false;meter(now)
+   engine.pose(skirt.disp,life.pose);engine.render(uniforms(),f);dirty=false;meter(now)
    if(engine instanceof SilkGPU){
     queued++;engine.device.queue.onSubmittedWorkDone().then(()=>queued--,()=>queued--)
    }
@@ -328,6 +335,7 @@ async function start(index:number){
   canvas.replaceWith(c);canvas=c
   const next=engine=new engines[k](c) as typeof engine
   try{
+   await textures(mesh)
    await next.init(mesh)
    if(gen!==generation)return
    if(next instanceof SilkGPU){
@@ -336,7 +344,7 @@ async function start(index:number){
     next.device.pushErrorScope('validation')
    }else if(next instanceof SilkGL)c.addEventListener('webglcontextlost',()=>fallback(next,'WebGL lost'))
    resize();reload();Object.assign(f,camera(yaw,pitch))
-   next.render(uniforms(),f)
+   next.pose(skirt.disp,life.pose);next.render(uniforms(),f)
    if(next instanceof SilkGPU){
     const err=await next.device.popErrorScope();if(err)throw Error(err.message)
    }

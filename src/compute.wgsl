@@ -111,22 +111,23 @@ fn integrate(@builtin(global_invocation_id) id:vec3u){
 fn surface(q:vec3f,face:f32)->vec3f {
  var s=q;
  if(s.y<234.){
-  let centre=vec3f(0.,110.,0.);
-  let c=(s-centre)/vec3f(83.,112.,102.);
+  let centre=vec3f(0.,110.,4.);
+  let c=(s-centre)/vec3f(82.,112.,90.);
   s=centre+(s-centre)*max(1.,inverseSqrt(dot(c,c)+.00001));
   if(s.y>126. && s.z<0. && abs(s.x)<21.){
-   s.z=min(s.z,-114.+.07*s.x*s.x+.027*(s.y-151.)*(s.y-151.));
+   s.z=min(s.z,-110.+.07*s.x*s.x+.027*(s.y-151.)*(s.y-151.));
   }
  }
- if(s.y>165. && s.y<295.){
-  let v=s.xz-vec2f(0.,4.);
-  let t=max(1.,62.*inverseSqrt(dot(v,v)+.0001));
-  s=vec3f(s.x*t,s.y,4.+v.y*t);
+ if(s.y>195. && s.y<300.){
+  let v=s.xz-vec2f(0.,26.);
+  let t=max(1.,52.*inverseSqrt(dot(v,v)+.0001));
+  s=vec3f(s.x*t,s.y,26.+v.y*t);
  }
  if(s.y>245. && abs(s.x)<225.){
-  let h=smoothstep(249.+abs(s.x)*.25,317.+abs(s.x)*.24,s.y);
-  let z=select(138.,96.,face>0.)*h*sqrt(max(0.,1.-s.x*s.x/50625.));
-  if(abs(s.z)<z){s.z=sign(face)*z;}
+  let w=smoothstep(249.+abs(s.x)*.25,317.+abs(s.x)*.24,s.y)*sqrt(max(0.,1.-s.x*s.x/50625.));
+  let back=(108.+14.*smoothstep(290.,400.,s.y))*w;
+  let front=-(38.+64.*smoothstep(300.,480.,s.y))*w;
+  if(s.z>front && s.z<back){s.z=select(front,back,face>0.);}
  }
  return s;
 }

@@ -39,7 +39,7 @@ export function groom(count:number,cut:Cut){
     const lift=(r-81)*(.14+.86*ease(-.12,.8,h))+3.3*sin(PI*h)
     x=side*px*d*(81+lift)-C*(5+sin(7*alpha))+side*C*(.53+abs(part)*6)
     y=112+py*d*(105+.74*lift)-sin(t*2)*4
-    z=pz*d*(101+lift)
+    z=4+pz*d*(90+lift)
    }else{
     y=mix(112,fall,u)
     const q=y-112, on=ease(-15,124,q), out=ease(0,139,q)
@@ -49,16 +49,16 @@ export function groom(count:number,cut:Cut){
     const depth=amp*(.88*cos(v)+.168*cos(1.43*v))*on
     const spread=(5+volume*17+bow)*sin(PI*u*.91)
     x=tx*(r+spread)+(drift-30*tx)*ease(.31,1,u)
-    z=(r+20)*tz
+    z=4+(r+9)*tz
     if(fore){
      x+=out*(tendril?0:8)
      z-=out*(16+5*band)
-     z=mix(z,-124-21*band+(tz+.58)*38,wrap)
+     z=mix(z,-112-21*band+(tz+.58)*38,wrap)
      x+=sway*(tendril?.66:.86)
      z+=depth
     }else{
      z+=on*(9-6*tz)
-     z=mix(z,91+18*band+22*tz+bow*.55,wrap)
+     z=mix(z,106+18*band+22*tz+bow*.55,wrap)
      x+=sway*side
      z+=depth
     }

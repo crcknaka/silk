@@ -3,6 +3,8 @@ import scene from './scene.wgsl'
 import {gridSize} from './physics'
 import {fibers,Groom} from './groom'
 import {N} from './base'
+import type {Mesh} from './model'
+import {COLS,ROWS} from './life'
 // Fixed-size uniforms, packed in vec4s. All strand data stays on the GPU between frames.
 export class SilkGPU{
  name='WebGPU'
@@ -10,7 +12,7 @@ export class SilkGPU{
  uniform:GPUBuffer;simLayout:GPUBindGroupLayout;drawLayout:GPUBindGroupLayout
  steps:Record<string,GPUComputePipeline>={}
  stages:GPURenderPipeline[]=[]
- vertices:GPUBuffer;indices:GPUBuffer;indexCount=0;per=0;count=0;grid:GPUBuffer;nearest:GPUBuffer
+ vertices:GPUBuffer;uvs:GPUBuffer;anim:GPUBuffer;skirt:GPUBuffer;indices:GPUBuffer;texSet:GPUBindGroup;indexCount=0;per=0;count=0;grid:GPUBuffer;nearest:GPUBuffer
  dynamic:GPUBuffer[]=[]; strands:GPUBuffer; simSet:GPUBindGroup; drawSet:GPUBindGroup
  color:GPUTexture; depth:GPUTexture
  constructor(c:HTMLCanvasElement){this.canvas=c}
@@ -19,7 +21,7 @@ export class SilkGPU{
   if(src)this.device.queue.writeBuffer(b,0,src as Float32Array<ArrayBuffer>)
   return b
  }
- async init(mesh:{vertices:Float32Array,indices:Uint32Array}){
+ async init(mesh:Mesh){
   if(!navigator.gpu)throw Error('WebGPU unavailable')
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
   if(!adapter)throw Error('No WebGPU device')
@@ -31,7 +33,20 @@ export class SilkGPU{
   const C=GPUShaderStage.COMPUTE,V=GPUShaderStage.VERTEX,P=GPUShaderStage.FRAGMENT
   this.uniform=this.alloc(160,GPUBufferUsage.UNIFORM)
   this.vertices=this.alloc(mesh.vertices.byteLength,GPUBufferUsage.VERTEX,mesh.vertices)
+  this.uvs=this.alloc(mesh.uvs.byteLength,GPUBufferUsage.VERTEX,mesh.uvs)
+  this.anim=this.alloc(mesh.anim.byteLength,GPUBufferUsage.VERTEX,mesh.anim)
+  this.skirt=this.alloc(COLS*ROWS*16,GPUBufferUsage.STORAGE)
   this.indices=this.alloc(mesh.indices.byteLength,GPUBufferUsage.INDEX,mesh.indices)
+  // Skin atlas with a prepared mip chain. A transparent texel selects the baked colours.
+  const levels=mesh.atlas,size=levels?[levels[0].width,levels[0].height]:[1,1]
+  const atlas=d.createTexture({size,format:'rgba8unorm',mipLevelCount:levels?levels.length:1,
+   usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT})
+  if(levels)levels.forEach((source,mipLevel)=>d.queue.copyExternalImageToTexture({source},{texture:atlas,mipLevel},[source.width,source.height]))
+  else d.queue.writeTexture({texture:atlas},new Uint8Array(4),{bytesPerRow:4},[1,1])
+  const texLayout=d.createBindGroupLayout({entries:[
+   {binding:0,visibility:P,texture:{}},{binding:1,visibility:P,sampler:{}},{binding:2,visibility:V,buffer:{type:'read-only-storage'}}]})
+  const sampler=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear',maxAnisotropy:4})
+  this.texSet=d.createBindGroup({layout:texLayout,entries:[{binding:0,resource:atlas.createView()},{binding:1,resource:sampler},{binding:2,resource:{buffer:this.skirt}}]})
   this.indexCount=mesh.indices.length
   this.grid=this.alloc(gridSize*16,GPUBufferUsage.STORAGE)
   this.nearest=this.alloc(16,GPUBufferUsage.STORAGE)
@@ -49,22 +64,25 @@ export class SilkGPU{
    }
   }
   const sim=d.createPipelineLayout({bindGroupLayouts:[this.simLayout]}),draw=d.createPipelineLayout({bindGroupLayouts:[this.drawLayout]})
+  const textured=d.createPipelineLayout({bindGroupLayouts:[this.drawLayout,texLayout]})
   for(const entryPoint of ['gather','selectHair','integrate','constrain','illuminate']){
    this.steps[entryPoint]=d.createComputePipeline({layout:sim,compute:{module:cm,entryPoint}})
   }
   const body:GPUVertexBufferLayout={arrayStride:40,attributes:[
    {shaderLocation:0,format:'float32x3',offset:0},{shaderLocation:1,format:'float32x3',offset:12},{shaderLocation:2,format:'float32x4',offset:24}
   ]}
+  const coords:GPUVertexBufferLayout={arrayStride:8,attributes:[{shaderLocation:3,format:'float32x2',offset:0}]}
+  const motion:GPUVertexBufferLayout={arrayStride:16,attributes:[{shaderLocation:4,format:'float32x4',offset:0}]}
   const fibre:GPUVertexBufferLayout={arrayStride:32,stepMode:'instance',attributes:[
    {shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}
   ]}
   this.stages=['bg','skin','fibre'].map((entryPoint,i)=>d.createRenderPipeline({
-   label:entryPoint,layout:draw,
-   vertex:{module:rm,entryPoint,buffers:i===0?[]:[i===1?body:fibre]},
+   label:entryPoint,layout:i===1?textured:draw,
+   vertex:{module:rm,entryPoint,buffers:i===0?[]:i===1?[body,coords,motion]:[fibre]},
    fragment:{module:rm,entryPoint:['paint','solid','strandColor'][i],targets:[{format:this.format,writeMask:7}]},
    primitive:{topology:i===2?'triangle-strip':'triangle-list'},
    depthStencil:{depthWriteEnabled:i>0,depthCompare:i?'less':'always',format:'depth24plus'},
-   multisample:{count:4,alphaToCoverageEnabled:i===2}
+   multisample:{count:4,alphaToCoverageEnabled:i>0}
   }))
   const error=await d.popErrorScope()
   if(error)throw Error(error.message)
@@ -84,6 +102,7 @@ export class SilkGPU{
   this.simSet=group(this.simLayout,[this.uniform,rest,attr,pos,old,this.grid,hit,this.nearest,node])
   this.drawSet=group(this.drawLayout,[this.uniform,node,attr,this.grid])
  }
+ pose(skirt:Float32Array,_?:unknown){this.device.queue.writeBuffer(this.skirt,0,skirt as Float32Array<ArrayBuffer>)}
  resize(){
   const size=[this.canvas.width,this.canvas.height]
   this.depth?.destroy();this.color?.destroy()
@@ -122,7 +141,7 @@ export class SilkGPU{
   })
   pass.setBindGroup(0,this.drawSet)
   pass.setPipeline(this.stages[0]);pass.draw(3)
-  pass.setPipeline(this.stages[1]);pass.setVertexBuffer(0,this.vertices);pass.setIndexBuffer(this.indices,'uint32');pass.drawIndexed(this.indexCount)
+  pass.setPipeline(this.stages[1]);pass.setBindGroup(1,this.texSet);pass.setVertexBuffer(0,this.vertices);pass.setVertexBuffer(1,this.uvs);pass.setVertexBuffer(2,this.anim);pass.setIndexBuffer(this.indices,'uint32');pass.drawIndexed(this.indexCount)
   pass.setPipeline(this.stages[2]);pass.setVertexBuffer(0,this.strands);pass.draw(N*2,this.count*this.per)
   pass.end();d.queue.submit([enc.finish()])
  }
