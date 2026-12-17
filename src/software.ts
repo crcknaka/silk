@@ -1,0 +1,109 @@
+// Low detail reference renderer for devices that expose neither GPU API.
+import {N,sat,unit,ease,V,sin,cos} from './base'
+import {Lighting} from './light'
+import {Groom,fibers} from './groom'
+import {Frame,Dynamics} from './physics'
+const {abs,min,max,sqrt,exp,pow}=Math
+export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,lighting:Lighting,F:Float32Array){
+ const {right:R,down:U,view:V}=viewer
+ const {w,h,s,Y,per,L,C,bg,exposure}=options
+ const H=unit(L[0]+V[0],L[1]+V[1],L[2]+V[2])
+ const X=w/2,Y0=h/2
+ const output=new Uint8ClampedArray(w*h*3),Z=new Float32Array(w*h).fill(-1000)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const m=exp(-(((x/w-.42)*1.95)**2+((y/h-.36)*1.5)**2)*1.64)
+  const o=(y*w+x)*3;output[o]=bg===0?27+85*m:bg===1?20+82*m:59+110*m;output[o+1]=bg===0?25+75*m:bg===1?21+93*m:46+82*m;output[o+2]=bg===0?27+69*m:bg===1?31+106*m:48+66*m
+ }
+ const {vertices:M,indices:I}=model,vert=new Float32Array(M.length)
+ for(let k=0;k<M.length;k+=10){
+  const y=M[k+1],a=viewer.spin*ease(232,193,y),c=cos(a),b=sin(a)
+  const x=M[k]*c+M[k+2]*b,z=M[k+2]*c-M[k]*b,nx=M[k+3]*c+M[k+5]*b,ny=M[k+4],nz=M[k+5]*c-M[k+3]*b,mat=M[k+9]
+  const nd=nx*L[0]+ny*L[1]+nz*L[2],nh=nx*H[0]+ny*H[1]+nz*H[2],nv=nx*V[0]+ny*V[1]+nz*V[2]
+  let d=.44+.66*max(0,(nd+.22)/1.22)-.11*ny,spec=pow(max(0,nh),36)*.125
+  const rim=pow(1-sat(nv),3)
+  if(mat===0){
+   d*=.92-.28*ease(174,217,y)-.12*ease(106,59,y)
+   spec+=.14*rim
+  }else if(mat===1){d=.69;spec=.01}
+  else if(mat===2){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12)}
+  else{d= .59+.57*max(0,nd)-.47*ny;spec=.10*rim+.10*pow(max(0,nh),10)}
+  vert[k]=X+s*(x*R[0]+(y-Y)*R[1]+z*R[2]);vert[k+1]=Y0+s*(x*U[0]+(y-Y)*U[1]+z*U[2]);vert[k+2]=x*V[0]+(y-Y)*V[1]+z*V[2]
+  for(let j=0;j<3;j++)vert[k+3+j]=255*(d*M[k+6+j]+spec)*exposure
+ }
+ for(let k=0;k<I.length;k+=3){
+  let a=I[k]*10,b=I[k+1]*10,c=I[k+2]*10,x=vert[a],y=vert[a+1],bx=vert[b],by=vert[b+1],cx=vert[c],cy=vert[c+1]
+  const xa=max(0,Math.ceil(min(x,bx,cx))),xb=min(w-1,Math.floor(max(x,bx,cx))),ya=max(0,Math.ceil(min(y,by,cy))),yb=min(h-1,Math.floor(max(y,by,cy)))
+  const det=(bx-x)*(cy-y)-(cx-x)*(by-y)
+  if(abs(det)<.00001)continue
+  for(let i=ya;i<=yb;i++)for(let j=xa;j<=xb;j++){
+   const l=((j-x)*(cy-y)-(i-y)*(cx-x))/det,m=((i-y)*(bx-x)-(j-x)*(by-y))/det
+   if(m<0||l<0||l+m>1)continue
+   const at=i*w+j,z=vert[a+2]*(1-l-m)+vert[b+2]*l+vert[c+2]*m
+   if(z<Z[at])continue
+   Z[at]=z
+   for(let ch=0;ch<3;ch++)output[at*3+ch]=vert[a+3+ch]*(1-l-m)+vert[b+3+ch]*l+vert[c+3+ch]*m
+  }
+ }
+ 
+ const D=lighting.update(G,S.pos,L,V)
+ for(let i=0;i<G.count*per;i++){
+  const id=i/per|0,n=id*4,q=i*8
+  const ax=F[q],az=F[q+1],lum=F[q+2]*G.attrs[n+1],tip=F[q+3],phase=F[q+4],freq=F[q+5],amp=F[q+6],skew=F[q+7]
+  let px=0,py=0,pz=0,ld=0,ls=0;
+  for(let j=0;j<N;j++){
+   let k=(id*N+j)*8,t=j/(N-1),m=sin(phase+t*freq*5.7),v=cos(phase+t*freq*4.3)
+   const f=ease(0,.27,t),spread=(2.7+4.4*f)*(1-.59*ease(.69,1,t))
+   const x=D[k]+ax*spread+amp*m*(.25+f*.75)+skew*6*t*t
+   const y=D[k+1]-Y+skew*1.35+(t<.22?-az*2:0)
+   const z=D[k+2]+az*spread+amp*v*(.25+f*.75)
+   const dx=X+s*(x*R[0]+y*R[1]+z*R[2]),dy=Y0+s*(x*U[0]+y*U[1]+z*U[2]),dz=x*V[0]+y*V[1]+z*V[2]
+   const dif=lum*D[k+6]*(1+.045*m),spec=lum*D[k+7]
+   if(j){
+    const vert=abs(dy-py)>abs(dx-px),start=vert?py:px,delta=vert?dy-py:dx-px
+    const l=max(0,Math.ceil(min(start,start+delta))),r=min(vert?h:w,Math.ceil(max(start,start+delta)))
+    const op=sat((tip-t+.015)*29)*min(1.05,1.12*sqrt(8600/(G.count*per)))
+    for(let b=l;b<r;b++){
+     const a=(b-start)/delta,u=vert?px+(dx-px)*a:py+(dy-py)*a
+     if(u<0||u>=(vert?w:h)-1)continue
+     const z=pz+(dz-pz)*a
+     let m=vert?b*w+(u|0):(u|0)*w+b
+     const alpha=u-(u|0)
+     for(let c=0;c<2;c++,m+=vert?1:w){
+      if(z<Z[m])continue
+      const aa=(c?alpha:1-alpha)*op
+      if(aa>.16)Z[m]=z
+      const cd=ld+(dif-ld)*a,cs=ls+(spec-ls)*a
+      for(let j=0;j<3;j++){
+       const old=output[m*3+j],v=(C[j]*cd+(263-19*j)*cs)*exposure
+       output[m*3+j]=old+(v-old)*aa
+      }
+     }
+    }
+   }
+   px=dx;py=dy;pz=dz;ld=dif;ls=spec
+   if(t>tip)break
+  }
+ }
+ return output
+}
+export class SilkCPU{
+ name='Canvas';canvas:HTMLCanvasElement;ctx:CanvasRenderingContext2D;model:any
+ image:ImageData;count:number;per:number;sim:Dynamics;light:Lighting;fibers:Float32Array
+ constructor(c:HTMLCanvasElement){this.canvas=c;this.ctx=c.getContext('2d',{alpha:false})!}
+ init(mesh:any){this.model=mesh}
+ resize(){this.image=this.ctx.createImageData(this.canvas.width,this.canvas.height)}
+ load(g:Groom,per:number){
+  this.sim=new Dynamics(g);this.light=new Lighting(g.count)
+  this.count=g.count;this.per=per;this.fibers=fibers(g.count,per)
+ }
+ step(_:Float32Array,f:Frame){this.sim.step(f)}
+ render(values:Float32Array,f:Frame){
+  const rgb=draw(this.model,this.sim.groom,this.sim,f,{
+   w:this.canvas.width,h:this.canvas.height,s:values[21],Y:values[11],per:this.per,L:values.slice(12,15),C:values.slice(16,19).map(x=>x*255),bg:values[38],exposure:values[15]
+  },this.light,this.fibers)
+  for(let i=0,k=0;i<rgb.length;i+=3,k+=4){
+   this.image.data[k]=rgb[i];this.image.data[k+1]=rgb[i+1];this.image.data[k+2]=rgb[i+2];this.image.data[k+3]=255
+  }
+  this.ctx.putImageData(this.image,0,0)
+ }
+}

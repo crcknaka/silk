@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#201e1e">
+<title>Silk 2.0 – Симулятор волос</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23201E1E' rx='10'/%3E%3Cpath d='M9 29Q20 9 31 10M8 34Q22 14 33 15M14 35Q22 25 31 21' fill='none' stroke='%23e4c3a2' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M7.4 12V5.8a1.65 1.65 0 0 1 3.3 0V11 3.6a1.65 1.65 0 0 1 3.3 0v7.2-6a1.65 1.65 0 0 1 3.3 0v6.8-4.1a1.65 1.65 0 0 1 3.3 0v6.3c0 5.2-3.1 8-7.5 8-3.3 0-5.3-1.6-7-4.2L2.7 12a1.82 1.82 0 0 1 3-2Z"/></symbol>
+<symbol id="comb" viewBox="0 0 24 24"><g transform="rotate(-45 12 12)"><rect x="1" y="7" width="22" height="3.1" rx="1.45"/><path d="M2.5 10.1V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17"/></g></symbol>
+<symbol id="wind" viewBox="0 0 24 24"><path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.6" d="M8.2 5v14m7.6-14v14"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6.5 4.7a.8.8 0 0 1 1.2-.7l12 7.3a.8.8 0 0 1 0 1.4l-12 7.3a.8.8 0 0 1-1.2-.7z"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a8.8 8.8 0 1 1 1 7"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M8.1 6.5 9.5 4h5l1.4 2.5H20a2 2 0 0 1 2 2v9.2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2z"/><circle cx="12" cy="12.8" r="4"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.3 12 13.7M12 17v.05"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path stroke-width="2.8" d="m5 12 4.5 4.5L19 7"/></symbol>
+<symbol id="mouse" viewBox="0 0 24 24"><rect x="5.6" y="2" width="12.8" height="20" rx="6.4"/><path d="M12 6v3"/></symbol>
+<symbol id="orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M4.6 9C-1 11 1 15.4 11 15.4S26 12.5 20 9M9 13l2.4 2.4L9 18"/></symbol>
+<symbol id="spin" viewBox="0 0 24 24"><path d="M5 8C7 3 14 2 17 6c2 2 1 3 3 6l-2 1v3l-1 1-3-.2v2M6 17c0-2 1-2-.5-5M2 17c-1 5 18 6 20 1M2 20v-3h3"/></symbol>
+</defs>
+</svg>
+<main id="studio">
+
+ <div id="scene">
+  <canvas id="hair" aria-label="Объёмная модель с длинными волосами"></canvas>
+  <div id="touch" tabindex="0" role="application" aria-label="Перетаскивайте пряди мышью. Стрелки поворачивают камеру."></div>
+  <div id="brush"><svg class="icon"><use href="#hand"/></svg></div>
+ </div>
+ <header>
+  <div class="brand">
+   <svg viewBox="0 0 44 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true">
+    <path d="M3 30C4 13 27 19 30 3M2 37C8 21 32 27 36 6M5 42C16 29 37 34 41 13M12 45C26 37 38 39 42 23"/>
+   </svg>
+   <span>Silk</span><em>Hair Studio <b>2.0</b></em>
+  </div>
+  <section class="actions">
+   <button id="info" class="round" aria-label="Как управлять" title="Как управлять"><svg class="icon"><use href="#help"/></svg></button>
+   <button id="focus" class="round" aria-pressed="false" aria-label="Скрыть панель" title="Скрыть панель (F)"><svg class="icon"><use href="#expand"/></svg></button>
+   <button id="photo" aria-label="Сохранить фото" title="Сохранить причёску в PNG"><svg class="icon"><use href="#camera"/></svg><span>Снимок</span></button>
+  </section>
+ </header>
+ <div class="tools-area">
+  <div id="tip"><svg class="icon"><use href="#mouse"/></svg><span>Потяните прядь и отпустите</span></div>
+  <div class="dock" role="toolbar" aria-label="Инструменты">
+   <button data-tool="0" aria-pressed="true" title="Захват (1)"><svg class="icon"><use href="#hand"/></svg>Захват</button>
+   <button data-tool="1" aria-pressed="false" title="Расчёска (2)"><svg class="icon"><use href="#comb"/></svg>Расчёска</button>
+   <button data-tool="2" aria-pressed="false" title="Ветер (3)"><svg class="icon"><use href="#wind"/></svg>Ветер</button>
+   <button data-tool="3" aria-pressed="false" title="Вращать камеру (4)"><svg class="icon"><use href="#orbit"/></svg>Обзор</button>
+   <i></i>
+   <button id="pauseBtn" class="round" title="Пауза (пробел)" aria-label="Пауза"><svg class="icon"><use href="#pause"/></svg></button>
+  </div>
+ </div>
+ <div id="zoom" aria-label="Масштаб">
+  <button id="out" aria-label="Уменьшить"><svg class="icon"><use href="#minus"/></svg></button><button id="actual" title="Вернуть исходный масштаб">100%</button><button id="in" aria-label="Увеличить"><svg class="icon"><use href="#plus"/></svg></button>
+ </div>
+
+ <div id="speed"><span id="api"></span><span id="stats"></span><span id="fps"></span></div>
+ <aside>
+  <div class="row heading">
+   <nav><button id="locksTab" aria-pressed="true">Волосы</button><button id="lightTab" aria-pressed="false">Студия</button></nav>
+   <button id="resetBtn" aria-label="Сбросить настройки" title="Сбросить настройки (R)"><svg class="icon"><use href="#reset"/></svg></button>
+  </div>
+  <section id="groom">
+   <div id="looks"></div>
+   <div class="tints">
+    <div class="row"><h2>Цвет волос</h2><span id="tintName"></span></div>
+    <div id="swatches"></div>
+   </div>
+   <div class="sliders">
+<label><span class="row">Длина<output for="length"></output></span><input id="length" type="range" min="26" max="86" value="56" data-unit=" см"></label>
+<label><span class="row">Объём<output for="volume"></output></span><input id="volume" type="range" min="0" max="100" value="64" data-unit="%"></label>
+<label><span class="row">Завиток<output for="curl"></output></span><input id="curl" type="range" min="0" max="100" value="72" data-unit="%"></label>
+<label><span class="row">Упругость<output for="spring"></output></span><input id="spring" type="range" min="0" max="100" value="51" data-unit="%"></label>
+<label><span class="row">Сила ветра<output for="wind"></output></span><input id="wind" type="range" min="0" max="100" value="0" data-unit="%"></label>
+
+   </div>
+  </section>
+  <section id="lighting" hidden>
+   <h2>Свет</h2><div id="presets" class="choices"></div>
+   <div class="sliders"><label><span class="row">Яркость<output for="power"></output></span><input id="power" type="range" min="60" max="145" value="100" data-unit="%"></label>
+<label><span class="row">Положение света<output for="azimuth"></output></span><input id="azimuth" type="range" min="-180" max="180" value="0" data-unit="°"></label>
+
+   </div>
+   <div class="section"><h2>Камера</h2>
+    <div class="choices" id="angles"><button>Сзади</button><button>Профиль</button><button>Анфас</button></div>
+    <div class="row action"><button id="turn" aria-pressed="false"><svg class="icon"><use href="#orbit"/></svg>Облёт</button><button id="nod"><svg class="icon"><use href="#spin"/></svg>Взмах</button></div>
+   </div>
+   <div class="section">
+    <h2>Качество</h2>
+    <div class="choices" id="quality"></div>
+    <p id="details"></p>
+   </div>
+  </section>
+ </aside>
+ <div id="message" role="status"></div>
+ <div id="loading"><span>Silk</span><p>Подготовка прядей…</p></div>
+</main>
+<dialog id="guide">
+ <div class="row"><h2>Как управлять</h2><button class="round" aria-label="Закрыть" id="done"><svg class="icon"><use href="#close"/></svg></button></div>
+ <div><svg class="icon"><use href="#hand"/></svg><p><b>Захват</b>Потяните прядь за середину или кончики. При быстром отпускании волосы сохраняют инерцию.</p></div>
+ <div><svg class="icon"><use href="#comb"/></svg><p><b>Расчёска</b>Проведите по волосам от корней к концам или в сторону, чтобы разделить пряди.</p></div>
+ <div><svg class="icon"><use href="#wind"/></svg><p><b>Ветер</b>Удерживайте кнопку мыши или палец и ведите в сторону потока. Ползунок задаёт постоянный ветер.</p></div>
+ <div><svg class="icon"><use href="#orbit"/></svg><p><b>Обзор</b>Вращайте сцену в режиме обзора или правой кнопкой мыши. Колесо и жест двумя пальцами меняют масштаб. С увеличением можно сдвигать кадр, удерживая Shift.</p></div>
+ <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
+ <footer>1–4 &nbsp; Инструменты &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
+</dialog>
+<script src="app.js"></script>
+</body></html>

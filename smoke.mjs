@@ -1,0 +1,116 @@
+// Exercise the packaged UI in Node. Canvas uses the real software rasterizer.
+// The graphics APIs are test doubles for command validation, not shader compilers.
+import vm from 'node:vm'
+import fs from 'node:fs'
+import {strict as assert} from 'node:assert'
+const html=fs.readFileSync(new URL('Silk-2.html',import.meta.url),'utf8')
+const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
+assert(html.includes('id="touch"'))
+assert(!html.includes('<script src='))
+assert(!html.includes('rel="stylesheet"'))
+for(const mode of ['Canvas','WebGL 2','WebGPU']){
+ const nodes={},tools=[],events=[],errors=[]
+ let rendered=0,maxFibres=0,raf,compute=0,shot=0
+ const mobile=mode==='Canvas'
+ const record=(n,num)=>{
+  assert(n===128&&num>0);maxFibres=Math.max(maxFibres,num);rendered++
+ }
+ const fake=obj=>new Proxy(obj,{get:(t,k)=>k==='then'?undefined:t[k]??(()=>({}))})
+ const gl=fake({
+  getError:()=>0,NO_ERROR:0,getShaderParameter:()=>true,getProgramParameter:()=>true,
+  getContextAttributes:()=>({antialias:true}),
+  texSubImage2D:(...a)=>assert(a.at(-1).every(Number.isFinite)),
+  drawArraysInstanced:(m,f,n,num)=>record(n,num)
+ })
+ const pass=fake({draw:(n,count)=>{if(count)record(n,count)},dispatchWorkgroups:n=>{assert(n>=1);compute++}})
+ const gpu=fake({
+  queue:fake({writeBuffer:(b,o,v)=>{assert(b.size>=v.byteLength);if(v.length===40)assert(v.every(Number.isFinite))},onSubmittedWorkDone:()=>Promise.resolve()}),
+  createBuffer:b=>fake(b),createTexture:()=>fake({}),createCommandEncoder:()=>fake({beginComputePass:()=>pass,beginRenderPass:()=>pass}),
+  createShaderModule:()=>({}),lost:new Promise(()=>{}),popErrorScope:()=>Promise.resolve(null)
+ })
+ const webgpu=fake({getCurrentTexture:()=>fake({})})
+ class Element {
+  constructor(){
+   this.style={setProperty(){}};this.dataset={};this.handlers={};this.children=[];this.data={}
+   const classes=new Set()
+   this.classList={add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),toggle(k){if(classes.has(k))return !classes.delete(k);classes.add(k);return true}}
+  }
+  getBoundingClientRect(){return {width:mobile?365:890,height:mobile?510:760,left:0,top:0}}
+  addEventListener(k,f){this.handlers[k]=f}
+  setAttribute(k,v){this.data[k]=v}
+  querySelector(k){return this[k]??=new Element()}
+  replaceWith(c){nodes['#hair']=c}
+  cloneNode(){return new Element()}
+  append(el){this.children.push(el)}
+  setPointerCapture(){}
+  click(){(this.onclick??this.handlers.click)?.()}
+  remove(){}
+  toBlob(fn){shot++;fn(new Blob(['test']))}
+  getContext(k){
+   if(k==='webgl2')return mode==='WebGL 2'?gl:null
+   if(k==='webgpu')return mode==='WebGPU'?webgpu:null
+   return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(image){
+    assert(image.data.some((x,i)=>i%4!==3&&x>135));rendered++
+   },drawImage(){}}
+  }
+ }
+ const ranges=[]
+ for(const m of html.matchAll(/<[^<>]+\sid="([A-Za-z0-9]+)"[^<>]*>/g)){
+  const el=nodes['#'+m[1]]=new Element();el.id=m[1]
+  for(const name of ['min','max','value','data-unit']){
+   const v=m[0].match(new RegExp(name+'="([^"]*)"'))
+   if(v)if(name==='data-unit')el.dataset.unit=v[1];else el[name]=v[1]
+  }
+  if(m[0].includes('type="range"')){el.defaultValue=el.value;ranges.push(el);nodes['output[for="'+m[1]+'"]']=new Element()}
+ }
+ for(let i=0;i<4;i++)tools.push(new Element())
+ nodes['#tip span']=new Element()
+ nodes['#loading p']=new Element()
+ nodes['#angles'].children=[new Element(),new Element(),new Element()]
+ nodes.nav=new Element();nodes.nav.children=[nodes['#locksTab'],nodes['#lightTab']]
+ const doc={
+  querySelector(sel){assert(nodes[sel],sel);return nodes[sel]},
+  querySelectorAll(sel){return sel==='input[type=range]'?ranges:sel==='[data-tool]'?tools:nodes[sel.split(' ')[0]].children},
+  addEventListener(k,fn){events[k]=fn},createElement:()=>new Element(),body:new Element()
+ }
+ const ctx=vm.createContext({
+  document:doc,window:{addEventListener(){},setTimeout(){},scrollTo(){}},matchMedia:()=>({matches:mobile}),
+  location:{hash:mode==='WebGL 2'?'#webgl':''},
+  navigator:mode==='WebGPU'?{gpu:{requestAdapter:async()=>({requestDevice:async()=>gpu}),getPreferredCanvasFormat:()=>'bgra8unorm'}}:{},
+  ResizeObserver:class{observe(){}},GPUShaderStage:{COMPUTE:4,VERTEX:1,FRAGMENT:2},
+  GPUBufferUsage:{COPY_DST:8,UNIFORM:64,STORAGE:128,VERTEX:32,INDEX:16},GPUTextureUsage:{RENDER_ATTACHMENT:16},
+  requestAnimationFrame:fn=>{raf=fn},URL,Blob,setTimeout(){},clearTimeout(){},
+  console:{warn:(...a)=>errors.push(a.map(String).join(' '))}
+ })
+ vm.runInContext(source,ctx,{filename:'Silk-2.bundle.js'})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
+ assert(nodes['#loading'].hidden)
+ assert.equal(ranges.length,7)
+ let now=0
+ async function tick(){
+  raf(now+=16.67);await Promise.resolve()
+  assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
+ }
+ await tick()
+ const t=nodes['#touch']
+ for(let i=0;i<4;i++){
+  nodes['#looks'].children[i%3].click();nodes['#swatches'].children[i+2].click()
+  nodes['#quality'].children[i].click()
+  tools[i].click();await tick()
+  const e={button:0,pointerId:1,clientX:mobile?172:435,clientY:mobile?268:420,preventDefault(){}}
+  t.onpointerdown(e);await tick();t.onpointermove({...e,clientX:e.clientX+47});await tick();t.handlers.pointerup(e);await tick()
+ }
+ for(const i of ranges){i.value=i.max;i.oninput();await tick()}
+ nodes['#lightTab'].click();assert(nodes['#groom'].hidden)
+ for(const i of nodes['#presets'].children){i.click();await tick()}
+ for(const id of ['nod','turn','in','out','actual','pauseBtn','pauseBtn','resetBtn','focus','focus','photo']){
+  nodes['#'+id].click();await tick()
+ }
+ assert.equal(shot,1)
+ assert(rendered>28)
+ if(mode==='WebGPU'){assert.equal(maxFibres,122400);assert(compute>100)}
+ if(mode==='WebGL 2')assert.equal(maxFibres,23040)
+ if(mode!=='Canvas')assert.equal(errors.length,0)
+ console.log(mode,rendered,'renders. UI flow OK',mode==='Canvas'?'(fallback)': '(mock graphics API)')
+}

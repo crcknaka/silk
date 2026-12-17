@@ -1,0 +1,17 @@
+{
+  "name": "silk-2",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node serve.mjs",
+    "test": "npm run check && npm run build && node test.mjs && node smoke.mjs",
+    "check": "node node_modules/typescript/bin/tsc"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@webgpu/types": "0.1.74",
+    "esbuild": "0.27.4"
+  },
+  "version": "2.0.0"
+}

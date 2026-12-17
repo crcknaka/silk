@@ -1,0 +1,86 @@
+struct Params {
+ right:vec4f, down:vec4f, view:vec4f, sun:vec4f, dye:vec4f, info:vec4f,
+ mouse:vec4f, act:vec4f, sim:vec4f, screen:vec4f
+}
+struct Cell { x:atomic<i32>, y:atomic<i32>, z:atomic<i32>, mass:atomic<i32> }
+struct Node { p:vec4f, light:vec4f }
+@group(0) @binding(0) var<uniform> e:Params;
+@group(0) @binding(1) var<storage,read> nodes:array<Node>;
+@group(0) @binding(2) var<storage,read> attrs:array<vec4f>;
+@group(0) @binding(3) var<storage,read> cells:array<vec4i>;
+struct Film { @builtin(position) clip:vec4f, @location(0) col:vec4f }
+fn project(q:vec3f)->vec4f{
+ let x=q-vec3f(0.,e.view.w,0.);
+ return vec4f(dot(x,e.right.xyz)*e.right.w,-dot(x,e.down.xyz)*e.down.w,.5-dot(x,e.view.xyz)/2200.,1.);
+}
+@vertex fn bg(@builtin(vertex_index) idx:u32)->Film{
+ let corners=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));
+ let q=corners[idx];return Film(vec4f(q,.9999,1.),vec4f(q,0.,1.));
+}
+@fragment fn paint(i:Film)->@location(0) vec4f{
+ let q=i.col.xy*vec2f(e.screen.x,1.);
+ let r=(q+vec2f(.11,-.28))*vec2f(.88,.97);
+ let a=exp(-dot(r,r)*1.44);
+ let w=e.screen.z;
+ let key=mix(vec3f(.306,.265,.236),vec3f(.325,.364,.417),step(.5,w));
+ let dark=mix(vec3f(.105,.096,.102),vec3f(.075,.084,.12),step(.5,w));
+ let base=mix(dark+key*a,vec3f(.23,.18,.19)+vec3f(.43,.32,.26)*a,step(1.5,w));
+ let grain=fract(52.982*fract(dot(i.clip.xy,vec2f(.06711,.005837))));
+ return vec4f(base+vec3f((grain-.5)/192.),1.);
+}
+fn shadow(q:vec3f)->f32{
+ var tau=0.;
+ for(var n=1u;n<=8u;n++){
+  let pt=q+e.sun.xyz*(15.*f32(n));
+  let g=vec3u(clamp(pt/16.+vec3f(24,4,24),vec3f(0.),vec3f(47,63,47)));
+  tau+=f32(cells[g.x+48u*(g.y+64u*g.z)].w);
+ }
+ return exp(-tau*19./e.info.x);
+}
+@vertex fn skin(@location(0) pos:vec3f,@location(1) nor:vec3f,@location(2) color:vec4f)->Film{
+ let bs=sin(e.info.w);let bc=cos(e.info.w);
+ let x=mat3x3f(vec3f(bc,0.,-bs),vec3f(0.,1.,0.),vec3f(bs,0.,bc));
+ let t=1.-smoothstep(193.,232.,pos.y);
+ let q=mix(pos,x*pos,t);
+ let n=mix(nor,x*nor,t);
+ let l=e.sun.xyz;let v=e.view.xyz;
+ let lam=dot(n,l);
+ let nh=dot(n,normalize(l+v));let nv=abs(dot(n,v));
+ let rim=pow(clamp(1.-nv,0.,1.),3.);
+ var d=.44+.66*max(0.,(lam+.22)/1.22)-.11*n.y;
+ var spec=pow(max(0.,nh),36.)*.125;
+ if(color.w<.5){
+  d*=.92-.28*smoothstep(174.,217.,q.y)-.12*(1.-smoothstep(59.,106.,q.y));spec+=.14*rim;
+ }else if(color.w<1.5){d=.69;spec=.01;}
+ else if(color.w<2.5){d=.45+.58*lam+.82*rim;spec=pow(abs(nh),12.);}
+ else {d=.59+.57*max(0.,lam)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
+ let attenuation=.66+.34*shadow(q);
+ let c=(color.rgb*d+vec3f(spec))*attenuation*e.sun.w;
+ return Film(project(q),vec4f(c,1.));
+}
+@fragment fn solid(i:Film)->@location(0) vec4f{return i.col;}
+@vertex fn fibre(@builtin(vertex_index) vi:u32,@builtin(instance_index) strand:u32,
+ @location(0) A:vec4f,@location(1) B:vec4f)->Film{
+ let j=vi/2u;let id=strand/u32(e.dye.w);
+ let k=id*64u+j;let p=nodes[k].p;let s=nodes[k].light;
+ let t=p.w;let wave=sin(B.x+t*B.y*5.7);let bend=cos(B.x+t*B.y*4.3);
+ let amount=smoothstep(0.,.27,t);
+ let spread=(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
+ let delta=vec3f(A.x*spread+B.z*wave*(.25+amount*.75)+B.w*6.*t*t,
+   B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+B.z*bend*(.25+amount*.75));
+ var clip=project(p.xyz+delta);
+ let edge=f32(vi%2u)*2.-1.;
+ let fade=1.-smoothstep(A.w-.069,A.w,t);
+ let radius=max(.39,e.info.y*.19)*(.52+.48*fade);
+ let normal=vec2f(s.y,s.x)*inverseSqrt(dot(s.xy,s.xy)+.0001);
+ let shift=normal*vec2f(e.right.w,e.down.w)*(radius*edge/e.info.y);
+ clip+=vec4f(shift,0.,0.);
+ let value=A.z*attrs[id].y;
+ let dye=e.dye.rgb;
+ let diff=s.z*(1.+wave*.047);
+ let highlight=s.w*(1.+B.w*.14);
+ let col=(dye*diff+vec3f(1.031,.957,.882)*highlight)*value*e.sun.w;
+ let rgb=min(col,vec3f(.76))+.237*(vec3f(1.)-exp(-max(col-vec3f(.76),vec3f(0.))/.237));
+ return Film(clip,vec4f(rgb,fade*select(.96,.50,B.z>2.)));
+}
+@fragment fn strandColor(i:Film)->@location(0) vec4f{return i.col;}

@@ -1,0 +1,1 @@
+{"compilerOptions":{"module":"ESNext","target":"ES2022","moduleResolution":"bundler","resolveJsonModule":true,"types":["@webgpu/types"],"strict":true,"strictPropertyInitialization":false,"noEmit":true,"skipLibCheck":true},"include":["src"]}
