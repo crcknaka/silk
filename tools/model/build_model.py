@@ -24,7 +24,7 @@ def asset(sub, name):
 # straight narrow nose, full lips with a hint of a smile and a small rounded chin.
 MACROS = dict(gender=0.0, age=0.48, muscle=0.5, weight=0.45, height=0.55, proportions=1.0,
               cupsize=0.6, firmness=0.6, african=0.14, asian=0.12, caucasian=0.74)
-SKIN, SUIT, EYES, BROWS, LASHES = 'young_caucasian_female2', 'female_elegantsuit01', 'low-poly', 'eyebrow004', 'eyelashes02'
+SKIN, SUIT, EYES, BROWS, LASHES, TEETH = 'young_caucasian_female2', 'female_elegantsuit01', 'low-poly', 'eyebrow004', 'eyelashes02', 'teeth_base'
 # Skin and lip colour; iris: two textures, their mix and the saturation kept.
 TONE, LIPS = (.95, .86, .78), (.60, .35, .31)
 # Lips slightly parted and pressed together, for small idle movements of the mouth.
@@ -68,7 +68,7 @@ def build():
     HumanService.set_character_skin(asset('skins', SKIN + '.mhmat'), h, skin_type='MAKESKIN')
     # The rig goes first so that eyes, cards and clothes are weighted to it.
     HumanService.add_builtin_rig(h, 'default')
-    for sub, f, t in [('eyes', EYES, 'Eyes'), ('eyebrows', BROWS, 'Eyebrows'), ('eyelashes', LASHES, 'Eyelashes'), ('clothes', SUIT, 'Clothes')]:
+    for sub, f, t in [('eyes', EYES, 'Eyes'), ('eyebrows', BROWS, 'Eyebrows'), ('eyelashes', LASHES, 'Eyelashes'), ('teeth', TEETH, 'Teeth'), ('clothes', SUIT, 'Clothes')]:
         HumanService.add_mhclo_asset(asset(sub, f + '.mhclo'), h, asset_type=t)
     # Keep the body under the suit: the skirt can be lifted. Skin that would show
     # through the cloth is pushed below it at export.
@@ -125,7 +125,7 @@ kinds={}
 for o in bpy.data.objects:
     if o.type!='MESH' or o.hide_render: continue
     n=o.name
-    k='skin' if n=='Human' else 'eyes' if 'poly' in n else 'brows' if 'eyebrow' in n else 'lashes' if 'eyelash' in n else 'suit' if 'suit' in n else None
+    k='skin' if n=='Human' else 'eyes' if 'poly' in n else 'brows' if 'eyebrow' in n else 'lashes' if 'eyelash' in n else 'teeth' if 'teeth' in n else 'suit' if 'suit' in n else None
     if k: kinds[k]=o
 place('skin',image_of(kinds['skin']),0,0,2048,2048)
 iris=[pixels(bpy.data.images.load(LocationService.get_user_data(f)),512,512) for f in IRIS[:2]]
@@ -144,7 +144,7 @@ raw=((abs(r-g)<.05)&(abs(g-b)<.05)&(g>.18)&(g<.5)).astype(np.float32)
 for _ in range(2):
     pad_=np.pad(raw,8,mode='edge');raw=sum(pad_[dy:dy+512,dx:dx+512] for dy in range(0,17,4) for dx in range(0,17,4))/25
 skirt=raw>.7
-MAT={'skin':0,'head':0,'eyes':4,'brows':1,'lashes':1,'suit':3}
+MAT={'skin':0,'head':0,'eyes':4,'brows':1,'lashes':1,'teeth':2,'suit':3}
 P=[];N=[];UV=[];C=[];I=[];BL=[];SMD=[];BRD=[];PTD=[];PUD=[];base=0
 # The head and neck are exported with one level of subdivision, the rest without.
 HEAD_Y=470
@@ -260,6 +260,20 @@ for k,o in kinds.items():
         A3=np.linalg.norm(np.cross(e1,e2),axis=1).sum();A2=np.abs(f1[:,0]*f2[:,1]-f1[:,1]*f2[:,0]).sum()
         print('SUIT MM PER UV',np.sqrt(A3/A2)*1000)
         mat=np.where(low,5,3)[:,None]
+    elif k=='teeth':
+        # Enamel from the asset texture, darker toward the back of the mouth: the
+        # teeth are lit by vertex colour and never sample the atlas.
+        tex=pixels(image_of(o),256,256)
+        px=np.clip((np.mod(u[:,0],1)*255).astype(int),0,255);py=np.clip(((1-np.mod(u[:,1],1))*255).astype(int),0,255)
+        lum=tex[py,px,:3].mean(1);lum=lum/max(np.percentile(lum,90),1e-3)
+        gum=(tex[py,px,0]-tex[py,px,2])>.12
+        col=np.where(gum[:,None],np.array([.55,.27,.26]),np.array([.85,.77,.66]))*np.clip(lum,.55,1)[:,None]
+        # The lips and cheeks shade the teeth: darker toward the back and the corners,
+        # and the lower row sits in the shadow of the upper one.
+        front=np.percentile(Z[~gum],2);deep=np.maximum(0,Z-front)
+        col*=((1-.75*np.clip((deep-2)/12,0,1)**.8)*(1-.3*np.clip((Y-190)/8,0,1)))[:,None]
+        uu=np.zeros((n,2))
+        print('TEETH depth mm',deep.max(),'colour',col.mean(0))
     else:
         x0,y0,w,hh=REGION[k]
         ax=(x0+np.mod(u[:,0],1)*w)/W;ay=(y0+(1-np.mod(u[:,1],1))*hh)/H
@@ -269,6 +283,7 @@ for k,o in kinds.items():
     keep=~np.all(Y[tri]>1260,axis=1)
     if k=='skin': # Skin no one can see: the trunk under the blouse and the arms in the sleeves.
         keep&=~np.any(Y[tri]<HEAD_Y-12,axis=1)&~np.all((covered&((Y<600)|(arms>.05)))[tri],axis=1)
+    if k=='teeth': keep&=~np.all((Z-Z.min())[tri]>28,axis=1) # molars stay out of sight
     if k=='head':
         keep&=np.any(Y[tri]<HEAD_Y,axis=1)&~np.all((covered&(Y>330))[tri],axis=1)
         PAINT=dict(tri=tri[keep],uv=u,pos=np.stack([X,Y,Z],1),nrm=np.stack([NX,NY,NZ],1),lips=group('lips'))

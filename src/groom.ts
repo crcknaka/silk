@@ -144,7 +144,8 @@ export function groom(count:number,cut:Cut,skull?:Scalp,shell:Float32Array|null=
     }
    }else if(j<=15){
     const S=sin(t),C=cos(t),sweep=sin(PI*h)
-    const ax=sx*C+side*S*tx+side*sweep*(.094+.085*ease(1.5,2.4,phi))
+    // Behind the crown the two halves meet without a parting: no sideways sweep there.
+    const ax=sx*C+side*S*tx+side*sweep*(.094+.085*ease(1.5,2.4,phi))*ease(.08,.62,phi)
     const ay=sy*C+S*(level-115)/(110+lift)
     const az=sz*C+S*tz+.24*sweep*ease(1.7,2.29,phi)*ease(.7,.1,h)
     const off=-.45+2.9*ease(0,.13,h)+(lift-2.45)*ease(0,.78,h)+sweep*(2.3+2.6*band)

@@ -138,7 +138,8 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
   let rel=rest-vec3f(sign(rest.x)*e.eye.x,e.eye.y,e.eye.z);
   spec=(1.-smoothstep(.4,2.2,abs(length(rel)-e.eye.w-.3)))*smoothstep(1.5,3.5,rel.y)*step(rel.z,-1.)*(1.-smoothstep(9.,12.5,abs(rel.x)));
  }else if(color.w<1.5){d=.57;spec=.007;}
- else if(color.w<2.5){d=.45+.58*lam+.82*rim;spec=pow(abs(nh),12.);}
+ // Teeth: soft light inside the mouth, a small wet highlight on the enamel.
+ else if(color.w<2.5){d=.62+.38*max(0.,lam);spec=.16*pow(max(0.,nh),40.);}
  else if(color.w>3.5&&color.w<4.5){spec=pow(max(0.,nh),94.)*.77+.047*rim;}
  else if(color.w>5.5){d=.51+.6*max(0.,lam)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=1.;spec=0.;}// cloth: lit per pixel with the fabric relief
@@ -190,7 +191,7 @@ fn clothLight(base:vec3f,nrm:vec3f,v:f32,slope:vec2f,skirtCloth:bool,k:f32)->vec
  var base=i.col;var alpha=1.;
  if(i.mat>.5&&i.mat<1.5){if(t.a<.04){discard;}base=t.rgb/t.a;alpha=t.a;}
  else if(i.mat<.5){if(t.a>.5){base=t.rgb;}}
- else if(i.mat<2.5||(i.mat>3.5&&i.mat<4.5)){if(t.a>.5){base=t.rgb/t.a;}}
+ else if(i.mat>3.5&&i.mat<4.5){if(t.a>.5){base=t.rgb/t.a;}}
  if(i.mat>3.5&&i.mat<4.5){
   // The upper lid shades the top of the eyeball; its edges sink into the socket.
   let q=normalize(i.nrm);let side=clamp(dot(q,e.view.xyz),0.,1.);
@@ -225,9 +226,11 @@ fn shadeAt(k:u32)->f32{return attrs[34u*u32(e.info.x)+18721u+k/4u][k%4u];}
  let p=mix(nodes[k].p,nodes[k1].p,part);let s=mix(nodes[k].light,nodes[k1].light,part);
  let t=at/63.;let wet=p.w;let wave=sin(B.x+t*B.y*5.7);let bend=cos(B.x+t*B.y*4.3);
  let amount=smoothstep(0.,.27,t);
+ let tied=e.salon.z>.5 && !fringe;
  let band=select(9.,abs(t-trim.y),trim.y>0.);
  let woven=select(0.,1.,trim.y>0.)*smoothstep(.2,.3,t);
- let spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t))*mix(1.,.5,woven)*(.35+.65*smoothstep(.02,.07,band))*select(1.,.8,fringe);
+ // Over the scalp of a tied style the fibres keep their width when wet: no bald patch.
+ let spread=(1.-.61*wet*select(1.,smoothstep(.2,.32,t),tied))*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t))*mix(1.,.5,woven)*(.35+.65*smoothstep(.02,.07,band))*select(1.,.8,fringe);
  let frizz=1.-.85*wet;let delta=vec3f(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
    B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
  // Flyaways: a few fibres leave the strand toward the tips.
@@ -235,10 +238,9 @@ fn shadeAt(k:u32)->f32{return attrs[34u*u32(e.info.x)+18721u+k/4u][k%4u];}
  let fly=select(0.,1.,f32(hf&4095u)/4096.<e.more.y*.07)*(1.-wet);
  let stray=fly*vec3f(cos(a),-.35*abs(sin(a*1.7)),sin(a))*(15.*t*t+3.*t);
  let rootWidth=mix(.28,1.,smoothstep(0.,.079,t));
- let volume=select(rootWidth,.57+.5*smoothstep(0.,.048,t),e.salon.z>.5 && !fringe);
+ let volume=select(rootWidth,.57+.5*smoothstep(0.,.048,t),tied);
  var clip=project(p.xyz+delta*volume+stray);
  let edge=f32(vi%2u)*2.-1.;
- let tied=e.salon.z>.5 && !fringe;
  // Combed-back hair starts thin and at uneven heights, as a real hairline does.
  let birth=select(1.,smoothstep(0.,.02+.06*f32(hf>>20u)/4096.,t),tied);
  let fade=select(1.-smoothstep(A.w-.069,A.w,t),1.-.45*smoothstep(end-.02,end,t),cut);

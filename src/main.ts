@@ -7,6 +7,7 @@ import {Salon,defaults} from './salon'
 import {Jewels} from './jewels'
 import {Trim} from './trim'
 import {Sound} from './sound'
+import {capture,encode,decode,restore,type Hair} from './look'
 import {bodyShell,scalpFit} from './contact'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
@@ -82,7 +83,7 @@ function tab(index:number){
  select('nav button',index)
 }
 function undoStroke(){
- if(salon?.undo()){updateStyle();note('Действие отменено')}
+ if(salon?.undo()){updateStyle();remember();note('Действие отменено')}
 }
 function updateStyle(accessories=false){
  if(!salon)return
@@ -123,7 +124,7 @@ function setDye(n:number){
 function dyeColour(){const c=dyes[dye];return c?[c[1],c[2],c[3]]:null}
 function tint(part:'roots'|'ends'|null){
  if(!salon)return
- salon.checkpoint();salon.tone(part,dyeColour());updateStyle()
+ salon.checkpoint();salon.tone(part,dyeColour());updateStyle();remember()
  note(part?(dye<dyes.length?'Краска нанесена: ':'Краска смыта: ')+(part==='roots'?'корни':'концы'):'Краска смыта')
 }
 function buzz(ms:number){if(sound.on&&matchMedia('(pointer:coarse)').matches)navigator.vibrate?.(ms)}
@@ -140,7 +141,7 @@ function snip(to:number[]){
   if(ends.length)buzz(9)
   brush.classList.remove('snip');void brush.offsetWidth;brush.classList.add('snip')
  }
- if(ends.length){life.shock=min(1,life.shock+.25);trim.add(ends,salon.g.count);updateStyle()}
+ if(ends.length){life.shock=min(1,life.shock+.25);trim.add(ends,salon.g.count);updateStyle();remember()}
 }
 function initButtons(){
  const mk=(parent:string,txt:string,click:()=>void)=>{
@@ -162,7 +163,7 @@ function initButtons(){
  setDye(dye)
  ;['Нет','Прямая','Шторка','Набок'].forEach((v,i)=>mk('#bangs',v,()=>{if(i!==bang)setBang(i)}))
  $('#dyeRoots').onclick=()=>tint('roots');$('#dyeEnds').onclick=()=>tint('ends');$('#washDye').onclick=()=>tint(null)
- $('#regrow').onclick=()=>{salon?.checkpoint();salon?.regrow();updateStyle();note('Волосы снова полной длины')}
+ $('#regrow').onclick=()=>{salon?.checkpoint();salon?.regrow();updateStyle();remember();note('Волосы снова полной длины')}
  lights.forEach((v,i)=>mk('#presets',v[0],()=>applyLight(i)))
  levels.forEach((v,i)=>mk('#quality',v.name,()=>applyQuality(i)))
  ;['locksTab','styleTab','lightTab'].forEach((id,i)=>$('#'+id).onclick=()=>tab(i))
@@ -178,7 +179,7 @@ function initButtons(){
  $('#unstyle').onclick=()=>{salon?.checkpoint();salon?.unstyle();updateStyle();note('Следы расчёски и фена убраны')}
  for(const i of rangeList)i.oninput=()=>{
   label(i);remember()
-  if(i.id==='length')salon?.regrow()
+  if(i.id==='length'&&salon?.trimmed){salon.regrow();remember()}
   if(['length','volume','curl','part'].includes(i.id))rebuild=true
   if(i.id==='wind'&&paused)pause(false)
   wake()
@@ -191,7 +192,9 @@ function initButtons(){
  $('#nod').onclick=()=>{if(paused)pause(false);shake=f.time;wake()}
  $('#pauseBtn').onclick=()=>pause(!paused)
  $('#resetBtn').onclick=()=>{reset();writeLook();note('Исходные настройки восстановлены')}
- $('#focus').onclick=toggleFocus
+ $('#focus').onclick=fullscreen
+ $('#install').onclick=install
+ appInfo()
  $('#sound').onclick=()=>{setSound(!sound.on);sound.wake();sound.tap()}
  let quiet=false;try{quiet=localStorage.getItem('silk-sound')==='0'}catch{/* Same as above. */}
  setSound(!quiet)
@@ -203,21 +206,29 @@ function initButtons(){
  }}
  $('#photo').onclick=snapshot
  $('#share').onclick=()=>{
-  writeLook()
+  const ready=writeLook().then(()=>location.href)
   const done=()=>note('Ссылка на образ скопирована'),fail=()=>note('Скопируйте адрес из строки браузера')
-  if(navigator.clipboard)navigator.clipboard.writeText(location.href).then(done,fail);else fail()
+  // A clipboard item can wait for the address: Safari keeps the click's permission then.
+  const C=navigator.clipboard,Item=(globalThis as any).ClipboardItem
+  if(C?.write&&Item)C.write([new Item({'text/plain':ready.then(t=>new Blob([t],{type:'text/plain'}))})]).then(done,()=>ready.then(t=>C.writeText(t)).then(done,fail))
+  else if(C)ready.then(t=>C.writeText(t)).then(done,fail);else fail()
  }
 }
-// The look lives in the address: form, colour, tie, light and the sliders that
-// differ from their defaults. Wetness, combing and clips stay in the session.
+// The look lives in the address: form, colour, tie, fringe, light, the sliders that
+// differ from their defaults, the haircut and the dye. Wetness, combing and clips stay
+// in the session.
 const lookSliders=['length','volume','curl','part','highlights','flyaways','spring','wind','power','azimuth']
-let lookTimer=0,lookReady=false
+let lookTimer=0,lookReady=false,lookGen=0,hairLink:Hair|null=null
 function remember(){if(lookReady){clearTimeout(lookTimer);lookTimer=window.setTimeout(writeLook,400)}}
-function writeLook(){
+async function writeLook(){
+ clearTimeout(lookTimer)
  if(typeof history==='undefined'||!history.replaceState)return
- const q=new URLSearchParams()
+ const q=new URLSearchParams(),my=++lookGen
  if(style!==1)q.set('s',String(style));if(tone!==2)q.set('c',String(tone));if(tie)q.set('t',String(tie));if(bang)q.set('b',String(bang));if(light)q.set('l',String(light))
  for(const id of lookSliders){const i=input(id);if(i.value!==i.defaultValue)q.set(id,i.value)}
+ const hair=salon&&(salon.trimmed||salon.dyed)?await encode(capture(salon.g)):''
+ if(my!==lookGen)return
+ if(hair)q.set('h',hair)
  const text=q.toString()
  history.replaceState(null,'',location.pathname+(text?'?'+text:'')+location.hash)
 }
@@ -230,10 +241,14 @@ function readLook(){
   const i=input(id),v=Number(q.get(id))
   if(Number.isFinite(v)){i.value=String(sat(v,+i.min,+i.max));label(i)}
  }
+ if(q.has('h'))decode(q.get('h')!).then(hair=>{
+  if(!hair)return
+  if(salon){restore(salon.g,hair);updateStyle()}else hairLink=hair
+ })
  rebuild=true;lookReady=true
 }
 function reset(){
- release();salon=undefined;shapeKey='';wetFrame=0;trim.clear();setTie(0);setBang(0);setDye(4);tab(0)
+ release();salon=undefined;hairLink=null;shapeKey='';wetFrame=0;trim.clear();setTie(0);setBang(0);setDye(4);tab(0)
  f.time=f.spin=f.tilt=headX=headY=turnX=turnY=vx=vy=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life(hem)
  yaw=-.19;pitch=.076;pan=0;zoom=100;pause(false)
  rangeList.forEach(i=>{i.value=i.defaultValue;label(i)})
@@ -242,9 +257,42 @@ function reset(){
 function toggleFocus(){
  const active=studio.classList.toggle('focus')
  const b=$('#focus');press(b,active);icon(b,active?'collapse':'expand')
- b.title=(active?'Показать панель':'Скрыть панель')+' (F)';b.setAttribute('aria-label',b.title)
+ b.title=(active?'Выйти из полного экрана':'Во весь экран')+' (F)';b.setAttribute('aria-label',b.title)
  if(small.matches)window.scrollTo(0,0)
  needsSize=true;dirty=true
+}
+// Full screen: the panel hides and, where the browser allows it, the page covers the
+// whole screen. iPhone Safari has no such API: there the app from the home screen does it.
+const root=document.documentElement as (HTMLElement&{webkitRequestFullscreen?:()=>void})|undefined
+const doc=document as Document&{webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>void}
+const apple=/iPhone|iPad|iPod/.test(navigator.userAgent??'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+const app=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||!!(navigator as {standalone?:boolean}).standalone
+let offer:(Event&{prompt:()=>Promise<void>;userChoice:Promise<unknown>})|null=null,hinted=false
+const isFull=()=>!!(doc.fullscreenElement||doc.webkitFullscreenElement)
+function fullscreen(){
+ const on=!studio.classList.contains('focus')
+ toggleFocus()
+ if(app)return
+ try{
+  if(on&&!isFull()&&root?.requestFullscreen)root.requestFullscreen({navigationUI:'hide'}).catch(()=>{})
+  else if(on&&!isFull()&&root?.webkitRequestFullscreen)root.webkitRequestFullscreen()
+  else if(!on&&isFull())doc.exitFullscreen?doc.exitFullscreen().catch(()=>{}):doc.webkitExitFullscreen?.()
+ }catch{/* The browser refused: the panel is hidden all the same. */}
+ if(on&&apple&&small.matches&&!root?.requestFullscreen&&!hinted){hinted=true;note('Без панелей Safari: Поделиться → На экран «Домой»')}
+}
+for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,()=>{
+ if(!isFull()&&studio.classList.contains('focus'))toggleFocus()
+})
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e as typeof offer;button('#install').hidden=false})
+window.addEventListener('appinstalled',()=>{offer=null;button('#install').hidden=true;note('Silk установлен')})
+async function install(){
+ if(!offer)return
+ await offer.prompt();await offer.userChoice.catch(()=>{});offer=null;button('#install').hidden=true
+}
+function appInfo(){
+ const text=$('#appText')
+ if(app)text.textContent='Silk открыт как приложение. Кнопка с уголками прячет панель настроек.'
+ else if(apple)text.textContent='Кнопка с уголками прячет панель. Чтобы открыть Silk без панелей Safari и без интернета: Поделиться → На экран «Домой».'
 }
 function pause(value:boolean){
  paused=value;const b=$('#pauseBtn')
@@ -287,6 +335,7 @@ function reload(){
  const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,bang,part:val('part')/100},skull,shell)
  const old=salon,key=[style,tie,bang,val('length'),val('volume'),val('curl'),val('part')].join('/')
  salon=new Salon(g)
+ if(hairLink&&!old){restore(g,hairLink);hairLink=null}
  if(old){
   if(old.clips.length&&key!==shapeKey)note('Форма изменилась, заколки сняты')
   salon.transfer(old,key===shapeKey)
@@ -368,7 +417,7 @@ touch.onpointerdown=e=>{
   if(f.tool===5)sound.pump()
   if(f.tool===0)sound.grabHair()
   if(f.tool===8){cutFrom=[f.mouse[0]-9,f.mouse[1]];snip([f.mouse[0]+9,f.mouse[1]]);cutFrom=[f.mouse[0],f.mouse[1]]}
-  if(f.tool===9&&salon?.dye(positions(),f,.03,dyeColour()))updateStyle()
+  if(f.tool===9&&salon?.dye(positions(),f,.03,dyeColour())){updateStyle();remember()}
   if(f.tool===5&&salon?.paint(positions(),f,.045,settings))updateStyle()
   touch.classList.add('held')
  }else{f.mouse=[5000,5000,0];f.motion=[0,0,0]}
@@ -439,7 +488,7 @@ function snapshot(){
   ctx.drawImage(canvas,-(canvas.width-copy.width)/2,0)
   copy.toBlob(b=>{
    if(!b){note('Не удалось создать снимок');return}
-   const link=document.createElement('a');link.download='Silk-3.7-'+cuts[style].name+'-'+val('length')+'.png'
+   const link=document.createElement('a');link.download='Silk-3.8-'+cuts[style].name+'-'+val('length')+'.png'
    link.href=URL.createObjectURL(b);document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000);note('Снимок готов')
   })
@@ -488,7 +537,7 @@ function tick(now:number){
   if(!paused&&!guide.open){
    if(engine instanceof SilkGPU&&(f.tool===1||f.tool>=5||f.grab&&f.tool===0))engine.capture(now)
    if(salon?.paint(positions(),f,dt,settings))updateStyle()
-   if(f.grab&&f.tool===9&&salon?.dye(positions(),f,dt,dyeColour()))updateStyle()
+   if(f.grab&&f.tool===9&&salon?.dye(positions(),f,dt,dyeColour())){updateStyle();remember()}
    sleep+=dt;acc+=dt
    while(acc>=1/120){
     acc-=1/120;f.time+=1/120

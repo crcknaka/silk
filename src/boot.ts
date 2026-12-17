@@ -17,6 +17,14 @@ async function load(name:string,i:number){
  const out=new Uint8Array(got[i]);let at=0;for(const p of parts){out.set(p,at);at+=p.length}
  return out
 }
+// Installed app and offline start: the service worker caches what the page loads.
+// The first visit is not served by the worker yet: it is handed the list of files.
+if(navigator.serviceWorker&&(location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))){
+ const files=['./',...names.map(n=>'assets/'+n+'?v='+SILK_ASSETS[n]),
+  ...Array.from(document.querySelectorAll('script[src],link[href]'),e=>e.getAttribute('src')??e.getAttribute('href')??'').filter(u=>u&&!u.startsWith('data:'))]
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>r.active?.postMessage({cache:files}))
+  .catch(err=>console.warn('Silk','offline',err))
+}
 Promise.all(names.map(load)).then(([data,image,fabric])=>{
  if(line)line.textContent='Подготовка прядей…'
  provide({data,image,fabric});return import('./main')

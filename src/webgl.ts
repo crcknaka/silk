@@ -103,7 +103,7 @@ void main(){
   vec3 rel=position-vec3(sign(position.x)*u[13].x,u[13].y,u[13].z);
   spec=(1.-smoothstep(.4,2.2,abs(length(rel)-u[13].w-.3)))*smoothstep(1.5,3.5,rel.y)*step(rel.z,-1.)*(1.-smoothstep(9.,12.5,abs(rel.x)));
  }else if(tint.w<1.5){d=.57;spec=.007;}
- else if(tint.w<2.5){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12.);}
+ else if(tint.w<2.5){d=.62+.38*max(0.,nd);spec=.16*pow(max(0.,nh),40.);}
  else if(tint.w>3.5&&tint.w<4.5){spec=pow(max(0.,nh),94.)*.77+.047*rim;}
  else if(tint.w>5.5){d=.51+.6*max(0.,nd)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=1.;spec=0.;}
@@ -150,7 +150,7 @@ void main(){
  vec2 dp=clamp(vec2(dFdx(pore),-dFdy(pore))*.22,vec2(-.12),vec2(.12));
  if(mat>.5&&mat<1.5){if(t.a<.04)discard;base=t.rgb/t.a;alpha=t.a;}
  else if(mat<.5){if(t.a>.5)base=t.rgb;}
- else if((mat<2.5||(mat>3.5&&mat<4.5))&&t.a>.5)base=t.rgb/t.a;
+ else if(mat>3.5&&mat<4.5&&t.a>.5)base=t.rgb/t.a;
  if(mat>3.5&&mat<4.5){
   vec3 q=normalize(nrm);float side=clamp(dot(q,u[2].xyz),0.,1.);
   base*=(.50+.50*smoothstep(-.62,-.02,q.y))*mix(.55,1.,smoothstep(.35,.85,side))*vec3(1.,.975,.96);
@@ -169,7 +169,7 @@ const hairShader=header+`
 layout(location=0) in vec4 A;
 layout(location=1) in vec4 B;
 uniform sampler2D dataTex;uniform sampler2D styleTex;
-out vec4 col;
+out vec4 col;flat out uint seed;
 uint mixBits(uint v){uint h=v^(v>>16u);h*=0x7feb352du;h^=h>>15u;h*=0x846ca68bu;return h^(h>>16u);}
 void main(){
  int j=gl_VertexID/2,id=gl_InstanceID/int(u[4].w);
@@ -179,10 +179,10 @@ void main(){
  vec4 p=mix(texelFetch(dataTex,ivec2(2*k,id),0),texelFetch(dataTex,ivec2(2*k1,id),0),part);
  vec4 s=mix(texelFetch(dataTex,ivec2(2*k+1,id),0),texelFetch(dataTex,ivec2(2*k1+1,id),0),part);
  float t=at/63.,band=trim.b>0.?abs(t-55.5/63.):9.,woven=trim.b>0.?smoothstep(.2,.3,t):0.,wet=p.w,frizz=1.-.85*wet,wave=sin(B.x+t*B.y*5.7),bend=cos(B.x+t*B.y*4.3);
- float amount=smoothstep(.0,.27,t),spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t))*mix(1.,.5,woven)*(.35+.65*smoothstep(.02,.07,band))*(fringe?.8:1.);
+ float amount=smoothstep(.0,.27,t),spread=(1.-.61*wet*(tied?smoothstep(.2,.32,t):1.))*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t))*mix(1.,.5,woven)*(.35+.65*smoothstep(.02,.07,band))*(fringe?.8:1.);
  vec3 delta=vec3(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
  B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
- uint hf=mixBits(uint(gl_InstanceID)*747796405u+11u);float a=float(hf>>8u)*(6.2832/16777216.);
+ uint hf=mixBits(uint(gl_InstanceID)*747796405u+11u);seed=hf;float a=float(hf>>8u)*(6.2832/16777216.);
  float fly=(float(hf&4095u)/4096.<u[12].y*.07?1.:0.)*(1.-wet);
  vec3 stray=fly*vec3(cos(a),-.35*abs(sin(a*1.7)),sin(a))*(15.*t*t+3.*t);
  float volume=tied?.57+.5*smoothstep(0.,.048,t):mix(.28,1.,smoothstep(0.,.079,t));
@@ -205,8 +205,17 @@ void main(){
  col=vec4(min(light,vec3(.76))+.237*(1.-exp(-max(light-.76,vec3(0.))/.237)),birth*fade*(B.z>2.?.5:.97)*(1.-.45*fly));
 }`
 const finish=header+`
-in vec4 col;out vec4 color;
-void main(){if(col.a<.02)discard;color=col;}`
+in vec4 col;flat in uint seed;out vec4 color;
+uint mixBits(uint v){uint h=v^(v>>16u);h*=0x7feb352du;h^=h>>15u;h*=0x846ca68bu;return h^(h>>16u);}
+// Stochastic transparency: every fibre drops its own random pixels, so translucent
+// fibres add up to a fine grain instead of the fixed grid of alpha to coverage.
+void main(){
+ if(col.a<.95){
+  uvec2 p=uvec2(gl_FragCoord.xy);uint h=mixBits(seed^mixBits(p.x*1973u+p.y*9277u));
+  if(float(h&4095u)/4096.>=col.a)discard;
+ }
+ color=vec4(col.rgb,1.);
+}`
 export class SilkGL{
  name='WebGL 2';canvas:HTMLCanvasElement;gl:WebGL2RenderingContext;count=0;per=0
  programs:WebGLProgram[]=[];body:WebGLVertexArrayObject;hair:WebGLVertexArrayObject;buffer:WebGLBuffer;tex:WebGLTexture;skirt:WebGLTexture
@@ -341,8 +350,6 @@ export class SilkGL{
   if(gl.getContextAttributes()?.antialias)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   gl.drawElements(gl.TRIANGLES,this.indexCount,gl.UNSIGNED_INT,0);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
   use(2);gl.bindVertexArray(this.hair);gl.uniform1i(gl.getUniformLocation(this.programs[2],'dataTex'),0)
-  if(gl.getContextAttributes()?.antialias)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
-  else {gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
   const strands=(data:WebGLTexture,style:WebGLTexture,n:number)=>{
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,style);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,data)
    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,N*2,n*this.per)

@@ -6,7 +6,7 @@ let data:Uint8Array=new Uint8Array(0),image:Uint8Array=new Uint8Array(0),fabric:
 export function provide(a:Assets){({data,image,fabric}=a)}
 // The portrait is a posed MPFB2 (MakeHuman, CC0) character, exported by tools/model.
 // Units are millimetres, Y down, the face looks toward -Z. Each vertex holds position,
-// normal, a colour baked from the atlas and a material: 0 skin, 1 alpha-tested card,
+// normal, a colour baked from the atlas and a material: 0 skin, 1 alpha-tested card, 2 teeth,
 // 3 cloth, 4 eyes, 5 skirt. Textured materials read the atlas through uvs.
 // anim holds per-vertex motion data, by its w: 1 blink offset, 2 eye pivot, 3 skirt grid cell,
 // 4 smile offset, 5 raised-brow offset. talk holds the offsets of parted and pressed lips. Material 7 is the shorts under the skirt.

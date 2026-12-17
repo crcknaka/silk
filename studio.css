@@ -286,6 +286,16 @@ nav button[aria-pressed=true]{color:var(--gold)}
 @keyframes snip{0%{transform:scaleY(1.25)}45%{transform:scaleY(.34)}100%{transform:scaleY(1)}}
 @media(prefers-reduced-motion:reduce){#brush.snip svg{animation:none!important}}
 /* The zoom buttons move above the tools when both would not fit in one row. */
-@media(min-width:761px) and (max-width:1500px){#zoom{top:128px;bottom:auto;flex-direction:column}#actual{width:42px!important}}
+/* The zoom buttons move under the frame counter when both would not fit in one row:
+   one line of counters above 1260 px, three lines below. */
+@media(min-width:761px) and (max-width:1500px){#zoom{top:calc(clamp(19px,3.2vh,42px) + 92px);bottom:auto;flex-direction:column}#actual{width:42px!important}}
 @media(min-width:761px) and (max-width:1500px) and (max-height:770px){#zoom{top:104px}}
+@media(min-width:761px) and (max-width:1260px){#zoom{top:calc(clamp(19px,3.2vh,42px) + 124px)}}
+@media(min-width:761px) and (max-width:1260px) and (max-height:770px){#zoom{top:136px}}
+/* Labels of ten tools stay apart on narrow desktop windows. */
+@media(min-width:971px) and (max-width:1260px){.dock button[data-tool]{font-size:.69rem;letter-spacing:-.01em}}
 @media(max-width:360px){.actions{gap:3px}.actions button,#photo{width:34px;height:34px}}
+/* Installed app and full screen */
+#app button{margin-top:10px;min-height:38px;padding:0 18px;border-radius:20px;background:var(--gold);color:#271e18;font-weight:550}
+#app button[hidden]{display:none}
+#appText{display:block}

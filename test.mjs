@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 const here=fileURLToPath(new URL('.',import.meta.url))
-const src=['embedded','base','model','groom','physics','light','software','life','salon','contact','jewels','trim'].map(s=>'export * from "./src/'+s+'"').join('\n')
+const src=['embedded','base','model','groom','physics','light','software','life','salon','contact','jewels','trim','look'].map(s=>'export * from "./src/'+s+'"').join('\n')
 const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',target:'es2022',write:false,loader:{'.bin':'binary','.webp':'binary'}})
 const lib={exports:{}}
 new Function('module',bundled.outputFiles[0].text)(lib)
@@ -345,6 +345,30 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
  for(let i=0;i<g.count;i++){assert.equal(g.tint[(i*N+3)*4+3],0);assert(g.tint[(i*N+63)*4+3]>200)}
  salon.tone(null,null);assert(!salon.dyed)
  console.log('Fringe, scissors and dye:',cut,'guides cut,',ends.length,'ends,',full,'nodes dyed')
+ // The share link carries the haircut and the dye, from any density to any other.
+ {
+  const {capture,encode,decode,restore}=lib.exports
+  const src=make({bang:2},1008),art=new Salon(src),q={...frame(),...camera(0,0)}
+  for(let x=-200;x<200;x+=20)art.snip(src.rest,q,[x,400],[x+20,400])
+  art.tone('roots',[44,90,194]);Object.assign(q,{mouse:[30,330,0],radius:30})
+  for(let n=0;n<30;n++)art.dye(src.rest,q,1/60,[234,112,152])
+  const text=await encode(capture(src)),hair=await decode(text)
+  assert(text.length>20&&text.length<6000&&/^[\w-]+$/.test(text),'link '+text.length)
+  assert.equal(await decode('garbage!'),null)
+  for(const n of [360,1008,1296]){
+   const dst=make({bang:2},n);restore(dst,hair)
+   for(let i=0;i<Math.min(n,1008);i++)assert(Math.abs(dst.cut[i]-src.cut[i])<.005,'cut '+i)
+   if(n>1008)for(let i=1008;i<n;i++)assert(Math.abs(dst.cut[i]-src.cut[i-1008])<.005)
+   // Roots stay blue on every lock, the pink stroke shows where it was laid.
+   for(let i=0;i<n;i+=7){const k=(i*N+2)*4;assert(dst.tint[k+3]>150&&Math.abs(dst.tint[k+2]-194)<12,'roots '+i)}
+   let pink=0;for(let i=0;i<Math.min(n,1008);i++)for(let j=0;j<N;j++){const k=(i*N+j)*4;if(src.tint[k]>200&&src.tint[k+3]>200&&dst.tint[k]>180&&dst.tint[k+3]>120)pink++}
+   assert(pink>20,'pink '+pink)
+  }
+  const raw=lib.exports.encode,withoutStreams=globalThis.CompressionStream;globalThis.CompressionStream=undefined
+  const plain=await raw(capture(src));globalThis.CompressionStream=withoutStreams
+  assert((await decode(plain)).cut.length===1008)
+  console.log('Share link with cut and dye:',text.length,'characters, uncompressed',plain.length)
+ }
  // Braids keep their weave while the head turns, the wind blows and a hand pulls.
  for(const tie of [3,4]){
   const h=make({tie}),sim=new Dynamics(h),q={...frame(),...camera(tie===3?0:Math.PI,0)},side=i=>tie===4&&i%2?1:0

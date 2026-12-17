@@ -3,7 +3,7 @@
 import vm from 'node:vm'
 import fs from 'node:fs'
 import {strict as assert} from 'node:assert'
-const html=fs.readFileSync(new URL('Silk-3.7.html',import.meta.url),'utf8')
+const html=fs.readFileSync(new URL('Silk-3.8.html',import.meta.url),'utf8')
 const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
 assert(html.includes('id="touch"'))
 assert(!html.includes('<script src='))
@@ -101,7 +101,7 @@ for(const [mode,fromSite] of [['Canvas',false],['WebGL 2',false],['WebGPU',false
   requestAnimationFrame:fn=>{raf=fn},URL,Blob,fetch,Response,setTimeout(){},clearTimeout(){},
   console:{warn:(...a)=>errors.push(a.map(String).join(' '))}
  })
- vm.runInContext(fromSite?site:source,ctx,{filename:fromSite?'app.js':'Silk-3.7.bundle.js'})
+ vm.runInContext(fromSite?site:source,ctx,{filename:fromSite?'app.js':'Silk-3.8.bundle.js'})
  for(let n=0;n<(fromSite?40:1);n++)await new Promise(resolve=>setImmediate(resolve))
  if(fromSite){
   assert.deepEqual(fetched.map(u=>u.split('?')[0]),['assets/girl.bin','assets/girl.webp','assets/fabric.webp'])

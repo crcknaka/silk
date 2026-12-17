@@ -4,8 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#201e1e">
-<title>Silk 3.7 – Симулятор волос</title>
+<title>Silk 3.8 – Симулятор волос</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23201E1E' rx='10'/%3E%3Cpath d='M9 29Q20 9 31 10M8 34Q22 14 33 15M14 35Q22 25 31 21' fill='none' stroke='%23e4c3a2' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Silk">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
@@ -51,11 +57,11 @@
    <svg viewBox="0 0 44 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true">
     <path d="M3 30C4 13 27 19 30 3M2 37C8 21 32 27 36 6M5 42C16 29 37 34 41 13M12 45C26 37 38 39 42 23"/>
    </svg>
-   <span>Silk</span><em>Hair Studio <b>3.7</b></em>
+   <span>Silk</span><em>Hair Studio <b>3.8</b></em>
   </div>
   <section class="actions">
    <button id="info" class="round" aria-label="Как управлять" title="Как управлять"><svg class="icon"><use href="#help"/></svg></button>
-   <button id="focus" class="round" aria-pressed="false" aria-label="Скрыть панель" title="Скрыть панель (F)"><svg class="icon"><use href="#expand"/></svg></button>
+   <button id="focus" class="round" aria-pressed="false" aria-label="Во весь экран (F)" title="Во весь экран (F)"><svg class="icon"><use href="#expand"/></svg></button>
    <button id="sound" class="round" aria-pressed="true" aria-label="Выключить звук (M)" title="Выключить звук (M)"><svg class="icon"><use href="#soundOn"/></svg></button>
    <button id="share" class="round" aria-label="Скопировать ссылку на образ" title="Скопировать ссылку на образ"><svg class="icon"><use href="#link"/></svg></button>
    <button id="photo" aria-label="Сохранить фото" title="Сохранить причёску в PNG"><svg class="icon"><use href="#camera"/></svg><span>Снимок</span></button>
@@ -158,6 +164,7 @@
 </main>
 <dialog id="guide">
  <div class="row"><h2>Как управлять</h2><button class="round" aria-label="Закрыть" id="done"><svg class="icon"><use href="#close"/></svg></button></div>
+ <div id="app"><svg class="icon"><use href="#expand"/></svg><p><b>Как приложение</b><span id="appText">Кнопка с уголками разворачивает сцену во весь экран. Silk можно установить: он откроется без панелей браузера и будет работать без интернета.</span><button id="install" hidden>Установить Silk</button></p></div>
  <div><svg class="icon"><use href="#hand"/></svg><p><b>Захват</b>Потяните прядь за середину или кончики. При быстром отпускании волосы сохраняют инерцию.</p></div>
  <div><svg class="icon"><use href="#comb"/></svg><p><b>Расчёска</b>Проведите в сторону, чтобы уложить пряди. «Фиксация» определяет, насколько хорошо они запоминают направление.</p></div>
  <div><svg class="icon"><use href="#windIcon"/></svg><p><b>Ветер</b>Удерживайте кнопку мыши или палец и ведите в сторону потока. Ползунок задаёт постоянный ветер.</p></div>
@@ -169,7 +176,7 @@
  <div><svg class="icon"><use href="#scissorsIcon"/></svg><p><b>Ножницы</b>Проведите поперёк прядей. Режется слой, обращённый к камере. Z отменяет срез, «Вернуть длину» отращивает всё сразу. Чёлка выбирается в «Волосах».</p></div>
  <div><svg class="icon"><use href="#paintIcon"/></svg><p><b>Краска</b>Выберите цвет и ведите кистью по прядям. «На корни» и «На концы» красят всю голову с мягким переходом. Последний кружок смывает краску.</p></div>
  <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
- <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–9, 0 &nbsp; Инструменты &nbsp; · &nbsp; [ ] &nbsp; Размер кисти &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>M &nbsp; Звук &nbsp; · &nbsp; F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
+ <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–9, 0 &nbsp; Инструменты &nbsp; · &nbsp; [ ] &nbsp; Размер кисти &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>M &nbsp; Звук &nbsp; · &nbsp; F &nbsp; Во весь экран &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
 </dialog>
 <script src="app.js"></script>
 </body></html>
