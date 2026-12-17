@@ -8,9 +8,17 @@ const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
 assert(html.includes('id="touch"'))
 assert(!html.includes('<script src='))
 assert(!html.includes('rel="stylesheet"'))
+// The first matching ID wins in a browser. Do not silently let a later input
+// replace an earlier SVG symbol in the test DOM.
+const ids=new Set()
+for(const m of html.split('<script>')[0].matchAll(/<[^<>]+\sid="([^"]+)"[^<>]*>/g)){
+ assert(!ids.has(m[1]),'Duplicate DOM id: '+m[1])
+ ids.add(m[1])
+}
+for(const m of html.matchAll(/<use href="#([^"]+)"/g))assert(ids.has(m[1]),'Unknown icon: '+m[1])
 for(const mode of ['Canvas','WebGL 2','WebGPU']){
  const nodes={},tools=[],events=[],errors=[]
- let rendered=0,maxFibres=0,raf,compute=0,shot=0
+ let rendered=0,maxFibres=0,raf,compute=0,shot=0,lastImage
  const mobile=mode==='Canvas'
  const record=(n,num)=>{
   assert(n===128&&num>0);maxFibres=Math.max(maxFibres,num);rendered++
@@ -50,13 +58,13 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
    if(k==='webgl2')return mode==='WebGL 2'?gl:null
    if(k==='webgpu')return mode==='WebGPU'?webgpu:null
    return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(image){
-    assert(image.data.some((x,i)=>i%4!==3&&x>135));rendered++
+    lastImage=image.data;assert(image.data.some((x,i)=>i%4!==3&&x>135));rendered++
    },drawImage(){}}
   }
  }
  const ranges=[]
  for(const m of html.matchAll(/<[^<>]+\sid="([A-Za-z0-9]+)"[^<>]*>/g)){
-  const el=nodes['#'+m[1]]=new Element();el.id=m[1]
+  const el=new Element();el.id=m[1];nodes['#'+el.id]??=el
   for(const name of ['min','max','value','data-unit']){
    const v=m[0].match(new RegExp(name+'="([^"]*)"'))
    if(v)if(name==='data-unit')el.dataset.unit=v[1];else el[name]=v[1]
@@ -93,6 +101,27 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
  }
  await tick()
+ if(mode==='Canvas'){
+  assert.equal(Number(nodes['#length'].value),56)
+  // 365 × 510 viewport, 0.99 pixel ratio rounded by the app. In the default
+  // back view the coat and background are neutral below the shoulders.
+  const w=nodes['#hair'].width,h=nodes['#hair'].height
+  function assertLongHair(){
+   let chestnut=0
+   for(let y=Math.floor(h*.64);y<Math.floor(h*.81);y++)for(let x=0;x<w;x++){
+    const k=(y*w+x)*4
+    if(lastImage[k]>lastImage[k+2]+18)chestnut++
+   }
+   assert(chestnut>w*h*.008,'56 cm hair vanished below the shoulders: '+chestnut)
+  }
+  assertLongHair()
+  for(let n=0;n<6;n++)await tick()
+  assertLongHair()
+  const wind=nodes['#wind']
+  wind.value='20';wind.oninput();await tick();assertLongHair()
+  wind.value='0';wind.oninput();await tick();assertLongHair()
+  console.log('56 cm back view retains hair below shoulders after stepping and changing wind')
+ }
  const t=nodes['#touch']
  for(let i=0;i<4;i++){
   nodes['#looks'].children[i%3].click();nodes['#swatches'].children[i+2].click()

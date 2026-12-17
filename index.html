@@ -13,7 +13,7 @@
 <defs>
 <symbol id="hand" viewBox="0 0 24 24"><path d="M7.4 12V5.8a1.65 1.65 0 0 1 3.3 0V11 3.6a1.65 1.65 0 0 1 3.3 0v7.2-6a1.65 1.65 0 0 1 3.3 0v6.8-4.1a1.65 1.65 0 0 1 3.3 0v6.3c0 5.2-3.1 8-7.5 8-3.3 0-5.3-1.6-7-4.2L2.7 12a1.82 1.82 0 0 1 3-2Z"/></symbol>
 <symbol id="comb" viewBox="0 0 24 24"><g transform="rotate(-45 12 12)"><rect x="1" y="7" width="22" height="3.1" rx="1.45"/><path d="M2.5 10.1V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17m3-6.9V17"/></g></symbol>
-<symbol id="wind" viewBox="0 0 24 24"><path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></symbol>
+<symbol id="windIcon" viewBox="0 0 24 24"><path d="M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3"/></symbol>
 <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.6" d="M8.2 5v14m7.6-14v14"/></symbol>
 <symbol id="play" viewBox="0 0 24 24"><path d="M6.5 4.7a.8.8 0 0 1 1.2-.7l12 7.3a.8.8 0 0 1 0 1.4l-12 7.3a.8.8 0 0 1-1.2-.7z"/></symbol>
 <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a8.8 8.8 0 1 1 1 7"/></symbol>
@@ -55,7 +55,7 @@
   <div class="dock" role="toolbar" aria-label="Инструменты">
    <button data-tool="0" aria-pressed="true" title="Захват (1)"><svg class="icon"><use href="#hand"/></svg>Захват</button>
    <button data-tool="1" aria-pressed="false" title="Расчёска (2)"><svg class="icon"><use href="#comb"/></svg>Расчёска</button>
-   <button data-tool="2" aria-pressed="false" title="Ветер (3)"><svg class="icon"><use href="#wind"/></svg>Ветер</button>
+   <button data-tool="2" aria-pressed="false" title="Ветер (3)"><svg class="icon"><use href="#windIcon"/></svg>Ветер</button>
    <button data-tool="3" aria-pressed="false" title="Вращать камеру (4)"><svg class="icon"><use href="#orbit"/></svg>Обзор</button>
    <i></i>
    <button id="pauseBtn" class="round" title="Пауза (пробел)" aria-label="Пауза"><svg class="icon"><use href="#pause"/></svg></button>
@@ -110,7 +110,7 @@
  <div class="row"><h2>Как управлять</h2><button class="round" aria-label="Закрыть" id="done"><svg class="icon"><use href="#close"/></svg></button></div>
  <div><svg class="icon"><use href="#hand"/></svg><p><b>Захват</b>Потяните прядь за середину или кончики. При быстром отпускании волосы сохраняют инерцию.</p></div>
  <div><svg class="icon"><use href="#comb"/></svg><p><b>Расчёска</b>Проведите по волосам от корней к концам или в сторону, чтобы разделить пряди.</p></div>
- <div><svg class="icon"><use href="#wind"/></svg><p><b>Ветер</b>Удерживайте кнопку мыши или палец и ведите в сторону потока. Ползунок задаёт постоянный ветер.</p></div>
+ <div><svg class="icon"><use href="#windIcon"/></svg><p><b>Ветер</b>Удерживайте кнопку мыши или палец и ведите в сторону потока. Ползунок задаёт постоянный ветер.</p></div>
  <div><svg class="icon"><use href="#orbit"/></svg><p><b>Обзор</b>Вращайте сцену в режиме обзора или правой кнопкой мыши. Колесо и жест двумя пальцами меняют масштаб. С увеличением можно сдвигать кадр, удерживая Shift.</p></div>
  <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
  <footer>1–4 &nbsp; Инструменты &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>

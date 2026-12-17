@@ -10,11 +10,21 @@ import previews from './previews.json'
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!
 const buttons=(s:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>(s))
 const button=(s:string)=>$<HTMLButtonElement>(s)
-const input=(s:string)=>$<HTMLInputElement>('#'+s)
-const val=(s:string)=>Number(input(s).value)
 const small=matchMedia('(max-width:760px)')
 const touch=$('#touch'),brush=$('#brush'),studio=$('#studio'),message=$('#message'),hint=$('#tip'),guide=$<HTMLDialogElement>('#guide')
 const rangeList=Array.from(document.querySelectorAll<HTMLInputElement>('input[type=range]'))
+// Resolve values from range inputs only, even when the page also has SVG icons.
+const sliders=new Map(rangeList.map(i=>[i.id,i]))
+function input(id:string){
+ const slider=sliders.get(id)
+ if(!slider)throw new Error('Missing range input: '+id)
+ return slider
+}
+function val(id:string){
+ const slider=input(id),value=Number(slider.value)
+ if(Number.isFinite(value))return value
+ return Number(slider.defaultValue)||0
+}
 const mesh=portrait(),f=frame()
 let engine:SilkGPU|SilkGL|SilkCPU
 let canvas=$<HTMLCanvasElement>('#hair')
@@ -117,7 +127,7 @@ function pause(value:boolean){
 function orbit(on:boolean){auto=on;aim=null;press($('#turn'),on);dirty=true}
 function choose(i:number){
  release();f.tool=i
- icon(brush,['hand','comb','wind','orbit'][i])
+ icon(brush,['hand','comb','windIcon','orbit'][i])
  touch.classList.toggle('tool',i===1||i===2);touch.classList.toggle('orbit',i===3)
  select('[data-tool]',i);tip()
 }
