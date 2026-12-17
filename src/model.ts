@@ -1,3 +1,4 @@
+import {rootShade} from './contact'
 import data from './assets/girl.bin'
 import image from './assets/girl.webp'
 // The portrait is a posed MPFB2 (MakeHuman, CC0) character, exported by tools/model.
@@ -26,7 +27,10 @@ export function portrait():Mesh{
  for(let i=0;i<count;i++){
   const k=i*10
   for(let c=0;c<3;c++){vertices[k+c]=pos[i*3+c]/16;vertices[k+3+c]=nor[i*3+c]/127;vertices[k+6+c]=col[i*4+c]/255}
-  vertices[k+9]=col[i*4+3];uvs[i*2]=uv[i*2]/65535;uvs[i*2+1]=uv[i*2+1]/65535
+  vertices[k+9]=col[i*4+3]
+  // Static skin vertices keep the follicle coverage in an unused motion channel.
+  if(!vertices[k+9]&&!anim[4*i+3])anim[4*i]=rootShade(vertices[k],vertices[k+1],vertices[k+2])
+  uvs[i*2]=uv[i*2]/65535;uvs[i*2+1]=uv[i*2+1]/65535
  }
  // Eyes turn around the centre of each eyeball.
  for(const side of [-1,1]){

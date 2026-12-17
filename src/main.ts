@@ -5,7 +5,7 @@ import {portrait,textures} from './model'
 import {Life,Skirt} from './life'
 import {Salon,defaults} from './salon'
 import {Jewels} from './jewels'
-import {bodyShell} from './contact'
+import {bodyShell,scalpFit} from './contact'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
 import {SilkCPU} from './software'
@@ -30,7 +30,7 @@ function val(id:string){
  return Number(slider.defaultValue)||0
 }
 const mesh=portrait(),skirt=new Skirt(mesh),f=frame()
-const shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
+const skull=scalpFit(mesh),shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
 let salon:Salon|undefined,tie=0,shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
 let life=new Life()
 let engine:SilkGPU|SilkGL|SilkCPU
@@ -207,8 +207,7 @@ function resize(){
 }
 function reload(){
  const p=(engine.name==='WebGPU'?levels:engine.name==='WebGL 2'?levelsGL:levelsCPU)[quality]
- const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,part:val('part')/100})
- g.shell=shell
+ const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,part:val('part')/100},skull,shell)
  const old=salon,key=[style,tie,val('length'),val('volume'),val('curl'),val('part')].join('/')
  salon=new Salon(g)
  if(old){
@@ -338,7 +337,7 @@ function snapshot(){
   ctx.drawImage(canvas,-(canvas.width-copy.width)/2,0)
   copy.toBlob(b=>{
    if(!b){note('Не удалось создать снимок');return}
-   const link=document.createElement('a');link.download='Silk-3.5-'+cuts[style].name+'-'+val('length')+'.png'
+   const link=document.createElement('a');link.download='Silk-3.5.1-'+cuts[style].name+'-'+val('length')+'.png'
    link.href=URL.createObjectURL(b);document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000);note('Снимок готов')
   })

@@ -44,12 +44,15 @@ export class Salon{
   }
   for(let k=0;k<R.length;k+=4){
    const q=k%mean.length,r=k-k%(N*4),j=(k/4)%64
-   const t=ease(14,32,j),mx=mean[q]/mean[q+3],mz=mean[q+2]/mean[q+3]
+   // Wetness can straighten free lengths without dragging short locks
+   // through the ear toward a target on the other side of the shoulder.
+   const drop=R[k+1]-R[r+61],t=ease(15,35,j)*ease(0,104,drop),mx=mean[q]/mean[q+3],mz=mean[q+2]/mean[q+3]
    const x0=g.tie?0:R[r+60]*.89
-   const z0=g.tie?(g.tie===2?162:148):(g.attrs[(r/N)+3]<0?-114:132)
-   this.damp[k]=(mix(mx,x0,.58)-R[k])*t
-   this.damp[k+1]=t*(j-15)*.27
-   this.damp[k+2]=(mix(mz,z0,.48)-R[k+2])*t
+   const z0=g.tie?(g.tie===2?162:148):(g.attrs[(r/N)+3]<0?-53-57*ease(248,462,R[k+1]):121)
+   const settle=ease(60,230,drop)
+   this.damp[k]=(mix(mx,x0,.54*settle)-R[k])*t
+   this.damp[k+1]=t*min((j-15)*.25,max(0,drop*.043))
+   this.damp[k+2]=(mix(mz,z0,.48*settle)-R[k+2])*t
   }
  }
  sync(){

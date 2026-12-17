@@ -1,5 +1,5 @@
 import type {Mesh} from './model'
-import {min,max,abs} from './base'
+import {min,max,abs,ease,cos,sin} from './base'
 // Orthographic depth envelope of the actual MPFB mesh. Each XY cell holds
 // the two surfaces along Z. Model units are mm. Rows cover 0 to 960 mm.
 export const COLS_X=97,ROWS_Y=193
@@ -24,4 +24,67 @@ export function bodyShell(mesh:Mesh){
   }
  }
  return grid
+}
+
+// Radial fit in the portrait's bind pose. Resample the actual skin triangles
+// once, then interpolate in azimuth and polar angle for every new hairstyle.
+export type Scalp=(x:number,y:number,z:number)=>number
+export function scalpFit(mesh:Mesh):Scalp{
+ const M=mesh.vertices,I=mesh.indices,W=128,H=68
+ const sum=new Float32Array(W*H),weights=new Float32Array(sum.length)
+ const cell=(i:number,j:number)=>((i+W)%W)+W*max(0,min(H-1,j))
+ function splat(x:number,y:number,z:number){
+  const u=x/75,v=(y-115)/110,w=(z-10)/95
+  const r=Math.hypot(u,v,w)
+  if(r<.71||r>1.17)return
+  const a=(Math.atan2(u,w)/Math.PI+1)*W*.5,b=Math.acos(-v/r)*(H-1)/Math.PI
+  const i=a|0,j=b|0
+  for(let n=0;n<2;n++)for(let m=0;m<2;m++){
+   const k=cell(i+m,j+n),l=(1-abs(a-i-m))*(1-abs(b-j-n))
+   sum[k]+=l*r;weights[k]+=l
+  }
+ }
+ for(let t=0;t<I.length;t+=3){
+  const a=10*I[t],b=10*I[t+1],c=10*I[t+2]
+  if(M[a+9]!==0||M[a+1]>222)continue
+  const dist=(i:number,j:number)=>Math.hypot(M[i]-M[j],M[i+1]-M[j+1],M[i+2]-M[j+2])
+  const h=min(18,Math.ceil(max(dist(a,b),dist(b,c),dist(c,a))/1.55))
+  if(!h)continue
+  for(let n=0;n<=h;n++)for(let m=0;m<=h-n;m++){
+   const p=n/h,q=m/h,r=1-p-q
+   splat(p*M[a]+q*M[b]+r*M[c],p*M[a+1]+q*M[b+1]+r*M[c+1],p*M[a+2]+q*M[b+2]+r*M[c+2])
+  }
+ }
+ const samples=sum.map((s,k)=>weights[k]?s/weights[k]:1)
+ // Smooth the 5 mm neighbourhood of each sample. Keep the top pole continuous.
+ const temp=samples.slice()
+ for(let n=0;n<4;n++){
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+   const k=cell(i,j)
+   temp[k]=.4*samples[k]+.15*(samples[cell(i-1,j)]+samples[cell(i+1,j)]+samples[cell(i,j-1)]+samples[cell(i,j+1)])
+  }
+  samples.set(temp)
+ }
+ return (x,y,z)=>{
+  const a=(Math.atan2(x,z)/Math.PI+1)*W*.5,b=Math.acos(max(-1,min(1,-y)))*(H-1)/Math.PI
+  const i=a|0,j=b|0,v=b-j,u=a-i
+  const row=(k:number)=>samples[cell(i,k)]*(1-u)+samples[cell(i+1,k)]*u
+  const r=row(j)*(1-v)+row(j+1)*v
+  return 1+(r-1)*min(1,b*.28)
+ }
+}
+
+
+// Shared growth line. Beta is measured away from the forehead, in radians.
+export function hairline(beta:number){
+ return .96+.129*ease(.08,.81,beta)+.313*ease(.72,1.31,beta)
+  +.069*Math.exp(-(((beta-1.075)/.14)**2))+.847*ease(1.59,2.33,beta)+.015*sin(11*beta)+.012*cos(7*beta)
+}
+export function rootShade(x:number,y:number,z:number){
+ if(y>206)return 0
+ const u=x/75,v=(y-115)/110,w=(z-10)/95
+ const beta=Math.atan2(abs(u),-w),angle=Math.atan2(Math.hypot(u,w),-v)
+ const depth=hairline(beta)-angle
+ const ear=((y-127)/36)**2+((z-15)/25)**2
+ return ease(-.048,.084,depth)*(abs(x)>62?ease(.93,1.22,ear):1)
 }

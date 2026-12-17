@@ -65,7 +65,7 @@ fn gaze(d:vec3f)->vec3f{
  return vec3f(r.x,r.y*cp-r.z*sp,r.y*sp+r.z*cp);
 }
 struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1) uv:vec2f,
- @location(2) light:vec2f, @location(3) @interpolate(flat) mat:f32 }
+ @location(2) light:vec2f, @location(3) @interpolate(flat) mat:f32, @location(4) roots:f32 }
 @vertex fn skin(@location(0) rest:vec3f,@location(1) bind:vec3f,@location(2) color:vec4f,@location(3) uv:vec2f,@location(4) anim:vec4f)->Body{
  // Blink morph, eye rotation, skirt and breathing, then the head turn.
  var pos=rest;var nor=bind;
@@ -96,7 +96,8 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  else if(color.w>5.5){d=.51+.6*max(0.,lam)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=.59+.57*max(0.,lam)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
  let k=(.66+.34*shadow(q))*e.sun.w;
- return Body(project(q),color.rgb,uv,vec2f(d,spec)*k,color.w);
+ let roots=select(0.,anim.x,anim.w<.5 && color.w<.5 && e.salon.z>.5);
+ return Body(project(q),color.rgb,uv,vec2f(d,spec)*k,color.w,roots);
 }
 // Brows and lashes are cards: their alpha becomes MSAA coverage.
 @fragment fn solid(i:Body)->@location(0) vec4f{
@@ -105,7 +106,8 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  if(i.mat>.5&&i.mat<1.5){if(t.a<.04){discard;}base=t.rgb/t.a;alpha=t.a;}
  else if(i.mat<2.5||(i.mat>3.5&&i.mat<4.5)){if(t.a>.5){base=t.rgb/t.a;}}
  if(i.mat<.5){base*=vec3f(1.10,1.,.926);}else if(i.mat>3.5&&i.mat<4.5){base*=.86;}
- return vec4f(base*i.light.x+vec3f(i.light.y),alpha);
+ let shade=base*i.light.x+vec3f(i.light.y);
+ return vec4f(mix(shade,e.dye.rgb*(.43+.17*i.light.x),clamp(i.roots,0.,1.)),alpha);
 }
 @vertex fn fibre(@builtin(vertex_index) vi:u32,@builtin(instance_index) strand:u32,
  @location(0) A:vec4f,@location(1) B:vec4f)->Film{
@@ -116,10 +118,13 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  let spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
  let frizz=1.-.85*wet;let delta=vec3f(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
    B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
- var clip=project(p.xyz+delta);
+ let rootWidth=mix(.28,1.,smoothstep(0.,.079,t));
+ let volume=select(rootWidth,.57+.5*smoothstep(0.,.048,t),e.salon.z>.5);
+ var clip=project(p.xyz+delta*volume);
  let edge=f32(vi%2u)*2.-1.;
  let fade=1.-smoothstep(A.w-.069,A.w,t);
- let radius=max(.39,e.info.y*.19)*(.52+.48*fade);
+ let taper=select(1.,.32+.68*smoothstep(0.,.031,t),e.salon.z>.5);
+ let radius=max(.39,e.info.y*.19)*(.52+.48*fade)*taper;
  let normal=vec2f(s.y,s.x)*inverseSqrt(dot(s.xy,s.xy)+.0001);
  let shift=normal*vec2f(e.right.w,e.down.w)*(radius*edge/e.info.y);
  clip+=vec4f(shift,0.,0.);

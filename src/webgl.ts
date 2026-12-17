@@ -37,7 +37,7 @@ layout(location=2) in vec4 tint;
 layout(location=3) in vec2 coord;
 layout(location=4) in vec4 anim;
 uniform sampler2D skirtTex;
-out vec3 col;out vec2 uv;out vec2 light;flat out float mat;
+out vec3 col;out vec2 uv;out vec2 light;flat out float mat;out float roots;
 vec3 skirtAt(vec2 g){
  float c0=floor(g.x),r0=min(floor(g.y),8.),fc=g.x-c0,fr=clamp(g.y-r0,0.,1.);
  int a=(int(c0)%32+32)%32,b=(a+1)%32,j=int(r0);
@@ -71,18 +71,19 @@ void main(){
  else if(tint.w>3.5&&tint.w<4.5){spec=pow(max(0.,nh),94.)*.77+.047*rim;}
  else if(tint.w>5.5){d=.51+.6*max(0.,nd)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=.59+.57*max(0.,nd)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
+ roots=(anim.w<.5&&tint.w<.5&&u[10].z>.5)?anim.x:0.;
  col=tint.rgb;uv=coord;light=vec2(d,spec)*u[3].w;mat=tint.w;
  gl_Position=project(q);
 }`
 const portraitFinish=header+`
 uniform sampler2D atlas;
-in vec3 col;in vec2 uv;in vec2 light;flat in float mat;out vec4 color;
+in vec3 col;in vec2 uv;in vec2 light;flat in float mat;in float roots;out vec4 color;
 void main(){
  vec4 t=texture(atlas,uv);vec3 base=col;float alpha=1.;
  if(mat>.5&&mat<1.5){if(t.a<.04)discard;base=t.rgb/t.a;alpha=t.a;}
  else if((mat<2.5||(mat>3.5&&mat<4.5))&&t.a>.5)base=t.rgb/t.a;
  if(mat<.5)base*=vec3(1.10,1.,.926);else if(mat>3.5&&mat<4.5)base*=.86;
- color=vec4(base*light.x+vec3(light.y),alpha);
+ color=vec4(mix(base*light.x+vec3(light.y),u[4].rgb*(.43+.17*light.x),clamp(roots,0.,1.)),alpha);
 }`
 const hairShader=header+`
 layout(location=0) in vec4 A;
@@ -96,9 +97,11 @@ void main(){
  float amount=smoothstep(.0,.27,t),spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
  vec3 delta=vec3(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
  B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
- vec4 clip=project(p.xyz+delta);
+ float volume=u[10].z>.5?.57+.5*smoothstep(0.,.048,t):mix(.28,1.,smoothstep(0.,.079,t));
+ vec4 clip=project(p.xyz+delta*volume);
  float edge=float(gl_VertexID%2)*2.-1.,fade=1.-smoothstep(A.w-.069,A.w,t);
- float radius=max(.54,u[5].y*.25)*(.55+.45*fade);
+ float taper=u[10].z>.5?.32+.68*smoothstep(0.,.031,t):1.;
+ float radius=max(.54,u[5].y*.25)*(.55+.45*fade)*taper;
  vec2 normal=s.yx*inversesqrt(dot(s.xy,s.xy)+.0001);
  clip.xy+=normal*vec2(u[0].w,u[1].w)*(radius*edge/u[5].y);
  gl_Position=clip;
@@ -198,7 +201,7 @@ export class SilkGL{
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N*2,this.count,gl.RGBA,gl.FLOAT,data)
   const use=(index:number)=>{
    const p=this.programs[index];gl.useProgram(p)
-   const len=index===1?44:index===2?24:40
+   const len=index===0?40:44
    gl.uniform4fv(gl.getUniformLocation(p,'u[0]'),values.subarray(0,len))
   }
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT)

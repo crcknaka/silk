@@ -13,9 +13,16 @@ export class Lighting{
   const [a,b,c]=unit(V[0]+L[0],V[1]+L[1],V[2]+L[2])
   const [A,B,C]=unit(V[0]*.37-L[0],V[1]*.37-.26,V[2]*.37-L[2])
   for(let k=0;k<p.length;k+=4){
-   const j=(k>>2)%N,x=p[k],y=p[k+1],z=p[k+2],r=k*2
+   const j=(k>>2)%N,r=k*2
    const l=j?k-4:k,h=j===N-1?k:k+4
-   let dx=p[h]-p[l],dy=p[h+1]-p[l+1],dz=p[h+2]-p[l+2]
+   const weight=j===0||j===63||(j===15&&g.tie)?0:.186
+   const x=p[k]+weight*(p[h]+p[l]-2*p[k])
+   const y=p[k+1]+weight*(p[h+1]+p[l+1]-2*p[k+1])
+   const z=p[k+2]+weight*(p[h+2]+p[l+2]-2*p[k+2])
+   const lo=k-4*min(2,j),hi=k+4*min(2,63-j)
+   let dx=.628*(p[h]-p[l])+.186*(p[hi]-p[lo])
+   let dy=.628*(p[h+1]-p[l+1])+.186*(p[hi+1]-p[lo+1])
+   let dz=.628*(p[h+2]-p[l+2])+.186*(p[hi+2]-p[lo+2])
    const inv=1/sqrt(dx*dx+dy*dy+dz*dz+.0001);dx*=inv;dy*=inv;dz*=inv
    let depth=0
    // Sample at voxel centres to avoid a stair step when a highlight moves.

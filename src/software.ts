@@ -32,7 +32,11 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
   else if(mat===6){d=.51+.6*max(0,nd)+.49*rim;spec=.84*pow(abs(nh),22)}
   else{d= .59+.57*max(0,nd)-.47*ny;spec=.10*rim+.10*pow(max(0,nh),10)}
   vert[k]=X+s*(x*R[0]+(y-Y)*R[1]+z*R[2]);vert[k+1]=Y0+s*(x*U[0]+(y-Y)*U[1]+z*U[2]);vert[k+2]=x*V[0]+(y-Y)*V[1]+z*V[2]
-  for(let j=0;j<3;j++)vert[k+3+j]=255*(d*M[k+6+j]*(mat===4?(j===1?.71:.81):1)+spec)*exposure
+  const a0=k/10*4,roots=G.tie&&mat===0&&model.anim&&model.anim[a0+3]===0?model.anim[a0]:0
+  for(let j=0;j<3;j++){
+   const lit=255*(d*M[k+6+j]*(mat===4?(j===1?.71:.81):1)+spec)*exposure
+   vert[k+3+j]=lit*(1-roots)+C[j]*(.43+.17*d*exposure)*roots
+  }
  }
  for(let k=0;k<I.length;k+=3){
   let a=I[k]*10,b=I[k+1]*10,c=I[k+2]*10
@@ -59,9 +63,10 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
   for(let j=0;j<N;j++){
    let k=(id*N+j)*8,t=j/(N-1),m=sin(phase+t*freq*5.7),v=cos(phase+t*freq*4.3)
    const f=ease(0,.27,t),wet=D[k+3],frizz=1-.85*wet,spread=(1-.61*wet)*(2.7+4.4*f)*(1-.59*ease(.69,1,t))
-   const x=D[k]+ax*spread+frizz*amp*m*(.25+f*.75)+frizz*skew*6*t*t
-   const y=D[k+1]-Y+skew*1.35+(t<.22?-az*2:0)
-   const z=D[k+2]+az*spread+frizz*amp*v*(.25+f*.75)
+   const width=G.tie?.57+.50*ease(0,.048,t):.28+.72*ease(0,.079,t)
+   const x=D[k]+width*(ax*spread+frizz*amp*m*(.25+f*.75)+frizz*skew*6*t*t)
+   const y=D[k+1]-Y+width*(skew*1.35-az*2*(1-ease(.17,.28,t)))
+   const z=D[k+2]+width*(az*spread+frizz*amp*v*(.25+f*.75))
    const dx=X+s*(x*R[0]+y*R[1]+z*R[2]),dy=Y0+s*(x*U[0]+y*U[1]+z*U[2]),dz=x*V[0]+y*V[1]+z*V[2]
    const dif=lum*D[k+6]*(1+.045*m),spec=lum*D[k+7]
    if(j){
@@ -76,7 +81,7 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
      const alpha=u-(u|0)
      for(let c=0;c<2;c++,m+=vert?1:w){
       if(z<Z[m])continue
-      const aa=(c?alpha:1-alpha)*op
+      const aa=(c?alpha:1-alpha)*op*(G.tie&&j===1?.36+.64*a:1)
       if(aa>.16)Z[m]=z
       const cd=ld+(dif-ld)*a,cs=ls+(spec-ls)*a,tint=ease(0,.7,t)
       for(let j=0;j<3;j++){

@@ -208,3 +208,63 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
   console.log(tie===1?'Low tie':'High tie',deepest.toFixed(1)+' mm, tilt & stretch OK')
  }
 }
+
+// Regression: no horizontal release seam, floating forehead or inverted wet bob.
+{
+ const {scalpFit,bodyShell,Salon,worldPoint}=lib.exports
+ const skull=scalpFit(mesh),body=bodyShell(mesh)
+ for(const tie of [0,1,2]){
+  const g=groom(288,{...signature,tie},skull,body),r=g.rest,heights=[]
+  let maxLift=0
+  for(let i=0;i<g.count;i++){
+   const k=i*256
+   const x=r[k]/75,y=(r[k+1]-115)/110,z=(r[k+2]-10)/95
+   const dist=Math.hypot(x,y,z),radius=skull(x/dist,y/dist,z/dist)
+   maxLift=Math.max(maxLift,Math.abs((dist-radius)*110))
+   heights.push(r[k+61])
+   for(let j=16;j<64;j++){
+    const a=k+4*j
+    if(r[a+1]<256||r[a+1]>590||Math.abs(r[a])>220)continue
+    const h=4*(Math.round(r[a]/5+48)+97*Math.round(r[a+1]/5))
+    if(body[h+2])assert(r[a+2]<=body[h]||r[a+2]>=body[h+1],'initial shoulder penetration')
+   }
+  }
+  assert(maxLift<.8,'roots fit the sampled skin: '+maxLift)
+  if(!tie){
+   assert(Math.max(...heights)-Math.min(...heights)>24,'all guides released on one plane')
+   assert(new Set(heights.map(Math.round)).size>22)
+  }
+  const sim=new Dynamics(g),f=frame()
+  let distortion=0
+  for(let it=0;it<82;it++){
+   f.time+=1/120;sim.step(f)
+   for(let k=0;k<sim.pos.length;k+=4)
+    distortion=Math.max(distortion,Math.hypot(sim.pos[k]-r[k],sim.pos[k+1]-r[k+1],sim.pos[k+2]-r[k+2]))
+  }
+  assert(distortion<96,'unstable bind pose: '+distortion)
+  f.spin=.62;f.tilt=-.22
+  sim.step(f)
+  for(let k=0;k<sim.pos.length;k+=256){
+   const q=worldPoint([r[k],r[k+1],r[k+2]],f)
+   assert(q.every((x,j)=>Math.abs(x-sim.pos[k+j])<.001),'root detached from turning head')
+  }
+  console.log('Scalp fit',tie,'max radial offset',maxLift.toFixed(2)+' mm, idle travel',distortion.toFixed(1)+' mm')
+ }
+ const bob=groom(144,{...signature,cm:26,curl:1,volume:1,part:1},skull,body)
+ const f=frame(),sim=new Dynamics(bob),style=new Salon(bob)
+ style.soak(1)
+ for(let n=0;n<245;n++){
+  f.wind=n>120&&n<166?.7:0
+  f.spin=n>120&&n<166?.45*Math.sin(Math.PI*(n-120)/46):0
+  f.time+=1/120;sim.step(f)
+  if(n===100||n===244){
+   let down=0
+   for(let i=0;i<bob.count;i++){
+    const k=256*i
+    if(sim.pos[k+253]-sim.pos[k+61]>54)down++
+   }
+   assert(down/bob.count>.97,'short wet locks curled back toward the eyes')
+  }
+ }
+ console.log('Wet bob settles below the temples before and after head motion')
+}
