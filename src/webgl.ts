@@ -7,7 +7,7 @@ import {COLS,ROWS} from './life'
 const header=`#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform vec4 u[10];
+uniform vec4 u[11];
 vec4 project(vec3 q){
  vec3 d=q-vec3(0.,u[2].w,0.);
  return vec4(dot(d,u[0].xyz)*u[0].w,-dot(d,u[1].xyz)*u[1].w,-dot(d,u[2].xyz)/1100.,1.);
@@ -57,18 +57,19 @@ void main(){
  else if(anim.w>2.5)pos+=skirtAt(anim.xy);
  float swell=1.4*smoothstep(250.,320.,pos.y)*(1.-smoothstep(470.,610.,pos.y))*u[8].w;
  float rise=1.2*smoothstep(236.,300.,pos.y)*(1.-smoothstep(560.,690.,pos.y))*u[8].w;
- pos+=nor*swell-vec3(0.,rise,0.);
- float a=cos(u[5].w),b=sin(u[5].w),t=1.-smoothstep(205.,255.,pos.y);
- mat3 rx=mat3(a,0.,-b,0.,1.,0.,b,0.,a);
- vec3 q=mix(pos,rx*pos,t),n=mix(nor,rx*nor,t);
+ if(tint.w<5.5)pos+=nor*swell-vec3(0.,rise,0.);
+ float t=1.-smoothstep(205.,255.,pos.y),a=cos(u[5].w*t),b=sin(u[5].w*t),c=cos(u[10].x*t),d0=sin(u[10].x*t);
+ mat3 rx=mat3(a,0.,-b,0.,1.,0.,b,0.,a)*mat3(1.,0.,0.,0.,c,d0,0.,-d0,c);
+ vec3 pivot=vec3(0.,146.,0.),q=pivot+rx*(pos-pivot),n=rx*nor;
  vec3 l=u[3].xyz,v=u[2].xyz;
  float nd=dot(n,l),nh=dot(n,normalize(l+v)),nv=abs(dot(n,v)),rim=pow(clamp(1.-nv,0.,1.),3.);
- float d=.44+.66*max(0.,(nd+.22)/1.22)-.11*n.y,spec=pow(max(0.,nh),36.)*.125;
+ float d=.456+.61*max(0.,(nd+.31)/1.31)-.08*n.y,spec=pow(max(0.,nh),36.)*.125;
  if(tint.w<.5){
   d*=.98-.2*smoothstep(214.,236.,q.y)*(1.-.75*smoothstep(250.,320.,q.y));spec=.04*pow(max(0.,nh),24.)+.06*rim;
- }else if(tint.w<1.5){d=.69;spec=.01;}
+ }else if(tint.w<1.5){d=.57;spec=.007;}
  else if(tint.w<2.5){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12.);}
- else if(tint.w>3.5&&tint.w<4.5){spec=pow(max(0.,nh),80.)*.6;}
+ else if(tint.w>3.5&&tint.w<4.5){spec=pow(max(0.,nh),94.)*.77+.047*rim;}
+ else if(tint.w>5.5){d=.51+.6*max(0.,nd)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=.59+.57*max(0.,nd)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
  col=tint.rgb;uv=coord;light=vec2(d,spec)*u[3].w;mat=tint.w;
  gl_Position=project(q);
@@ -80,7 +81,7 @@ void main(){
  vec4 t=texture(atlas,uv);vec3 base=col;float alpha=1.;
  if(mat>.5&&mat<1.5){if(t.a<.04)discard;base=t.rgb/t.a;alpha=t.a;}
  else if((mat<2.5||(mat>3.5&&mat<4.5))&&t.a>.5)base=t.rgb/t.a;
- if(mat<.5)base*=vec3(1.13,1.,.88);else if(mat>3.5&&mat<4.5)base*=.86;
+ if(mat<.5)base*=vec3(1.10,1.,.926);else if(mat>3.5&&mat<4.5)base*=.86;
  color=vec4(base*light.x+vec3(light.y),alpha);
 }`
 const hairShader=header+`
@@ -91,17 +92,17 @@ out vec4 col;
 void main(){
  int j=gl_VertexID/2,id=gl_InstanceID/int(u[4].w);
  vec4 p=texelFetch(dataTex,ivec2(2*j,id),0),s=texelFetch(dataTex,ivec2(2*j+1,id),0);
- float t=p.w,wave=sin(B.x+t*B.y*5.7),bend=cos(B.x+t*B.y*4.3);
- float amount=smoothstep(.0,.27,t),spread=(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
- vec3 delta=vec3(A.x*spread+B.z*wave*(.25+amount*.75)+B.w*6.*t*t,
- B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+B.z*bend*(.25+amount*.75));
+ float t=float(j)/63.,wet=p.w,frizz=1.-.85*wet,wave=sin(B.x+t*B.y*5.7),bend=cos(B.x+t*B.y*4.3);
+ float amount=smoothstep(.0,.27,t),spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
+ vec3 delta=vec3(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
+ B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
  vec4 clip=project(p.xyz+delta);
  float edge=float(gl_VertexID%2)*2.-1.,fade=1.-smoothstep(A.w-.069,A.w,t);
  float radius=max(.54,u[5].y*.25)*(.55+.45*fade);
  vec2 normal=s.yx*inversesqrt(dot(s.xy,s.xy)+.0001);
  clip.xy+=normal*vec2(u[0].w,u[1].w)*(radius*edge/u[5].y);
  gl_Position=clip;
- vec3 light=(u[4].rgb*s.z*(1.+wave*.047)+vec3(1.031,.957,.882)*s.w*(1.+B.w*.14))*A.z*u[3].w;
+ vec3 light=(u[4].rgb*s.z*(1.+wave*.047)*mix(vec3(.94,.88,.86),vec3(1.04,1.02,1.),smoothstep(0.,.7,t))+vec3(1.031,.957,.882)*s.w*(1.+B.w*.14))*A.z*u[3].w;
  col=vec4(min(light,vec3(.76))+.237*(1.-exp(-max(light-.76,vec3(0.))/.237)),fade*(B.z>2.?.5:.97));
 }`
 const finish=header+`
@@ -110,6 +111,7 @@ void main(){if(col.a<.02)discard;color=col;}`
 export class SilkGL{
  name='WebGL 2';canvas:HTMLCanvasElement;gl:WebGL2RenderingContext;count=0;per=0
  programs:WebGLProgram[]=[];body:WebGLVertexArrayObject;hair:WebGLVertexArrayObject;buffer:WebGLBuffer;tex:WebGLTexture;skirt:WebGLTexture
+ bodyBuffer:WebGLBuffer;bodyBytes:number
  indexCount:number;sim:Dynamics;light:Lighting
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas}
  init(mesh:Mesh){
@@ -129,7 +131,8 @@ export class SilkGL{
   this.programs=[program(background,paint),program(portraitShader,portraitFinish),program(hairShader,finish)]
   this.indexCount=mesh.indices.length
   this.body=gl.createVertexArray()!;gl.bindVertexArray(this.body)
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
+  this.bodyBytes=mesh.vertices.byteLength;this.bodyBuffer=gl.createBuffer()!
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.bodyBuffer);gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.DYNAMIC_DRAW)
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
   for(let i=0;i<3;i++){gl.vertexAttribPointer(i,i===2?4:3,gl.FLOAT,false,40,12*i);gl.enableVertexAttribArray(i)}
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.uvs,gl.STATIC_DRAW)
@@ -161,6 +164,11 @@ export class SilkGL{
   this.tex=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,this.tex)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
  }
+ jewels(v:Float32Array){
+  const gl=this.gl
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.bodyBuffer)
+  gl.bufferSubData(gl.ARRAY_BUFFER,this.bodyBytes-v.byteLength,v)
+ }
  resize(){this.gl.viewport(0,0,this.canvas.width,this.canvas.height)}
  pose(skirt:Float32Array,_?:unknown){
   const gl=this.gl
@@ -190,7 +198,7 @@ export class SilkGL{
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N*2,this.count,gl.RGBA,gl.FLOAT,data)
   const use=(index:number)=>{
    const p=this.programs[index];gl.useProgram(p)
-   const len=40
+   const len=index===1?44:index===2?24:40
    gl.uniform4fv(gl.getUniformLocation(p,'u[0]'),values.subarray(0,len))
   }
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT)

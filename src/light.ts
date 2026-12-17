@@ -29,15 +29,15 @@ export class Lighting{
    }
    const key=exp(-depth*.63)
    const f=dx*a+dy*b+dz*c, r2=dx*A+dy*B+dz*C
-   const eye=dx*V[0]+dy*V[1]+dz*V[2]
+   const wet=g.wet[k/4]
    const n=(x*L[0]+z*L[2]-max(108-y,0)*L[1])/148
-   const root=.71+.29*ease(0,10,j),rim=ease(.63,1.0,abs(x*V[2]-z*V[0])/146)
+   const root=.65+.35*ease(0,13,j),rim=ease(.63,1.0,abs(x*V[2]-z*V[0])/146)
    const lit=key*(.76+.24*sat(n+.26))
    const glow=exp(-10*(f+.18)**2)
-   D[r]=x;D[r+1]=y;D[r+2]=z;D[r+3]=j/(N-1)
+   D[r]=x;D[r+1]=y;D[r+2]=z;D[r+3]=wet
    D[r+4]=dx;D[r+5]=dy
-   D[r+6]=root*(.29+.63*lit+.23*glow*lit+.11*rim+.12*exp(-r2*r2*9))
-   D[r+7]=root*((.31*exp(-42*(f-.075)**2)+.07*glow)*lit+(.029+.11*rim)*exp(-17*(r2+.1)**2)+.028*rim*rim)
+   D[r+6]=root*(1-.36*wet)*(.28+.62*lit+.24*glow*lit+.17*rim+.14*exp(-r2*r2*9))
+   D[r+7]=root*(1+.44*wet)*((.32*exp(-(49+48*wet)*(f-.075)**2)+.07*glow)*lit+(.039+.15*rim)*exp(-22*(r2+.1)**2)+.028*rim*rim)
   }
   return D
  }

@@ -3,5 +3,6 @@ node_modules/
 *.log
 dist/
 Silk-2.html
+Silk-3.5.html
 *.mp4
 archive/

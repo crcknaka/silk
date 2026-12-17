@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 const here=fileURLToPath(new URL('.',import.meta.url))
-const src=['base','model','groom','physics','light','software','life'].map(s=>'export * from "./src/'+s+'"').join('\n')
+const src=['base','model','groom','physics','light','software','life','salon','contact','jewels'].map(s=>'export * from "./src/'+s+'"').join('\n')
 const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',target:'es2022',write:false,loader:{'.bin':'binary','.webp':'binary'}})
 const lib={exports:{}}
 new Function('module',bundled.outputFiles[0].text)(lib)
@@ -131,4 +131,80 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
  const posed=deform(body,{...life.pose,blink:1},skirt.disp)
  assert(posed.vertices.every(Number.isFinite))
  console.log('Life: blink',kinds[1],'vertices, skirt',kinds[3],'vertices, wind',moved.toFixed(1),'mm, settles to',settled.toFixed(2),'mm, pulled',pulled.toFixed(1),'mm')
+}
+
+// A complete salon pass on the same live guides, using the actual body geometry.
+{
+ const {Salon,defaults,bodyShell,Jewels,localPoint,worldPoint}=lib.exports
+ const body=portrait(),shell=bodyShell(body),jewels=new Jewels(body)
+ assert(shell.every(Number.isFinite));assert(shell.filter((x,i)=>i%4===2&&x>0).length>3000)
+ const g=groom(144,signature);g.shell=shell
+ const salon=new Salon(g),sim=new Dynamics(g),f=frame()
+ const step=n=>{for(let i=0;i<n;i++){f.time+=1/120;sim.step(f);f.fresh=false}}
+ step(95)
+ const free=sim.pos.slice(),base=g.rest.slice()
+ // Idle time on dry hair must never be subtracted from the next stroke.
+ salon.paint(sim.pos,f,300,defaults);salon.soak(1);salon.paint(sim.pos,f,.25,defaults)
+ assert(salon.wetness>.99&&salon.wetness<1)
+ salon.soak(0);salon.checkpoint()
+ Object.assign(f,{tool:5,grab:true,radius:50,mouse:[-70,302,0]})
+ for(let i=0;i<36;i++)salon.paint(sim.pos,f,1/60,defaults)
+ assert(salon.wetness>.001&&salon.wetness<.22)
+ assert(g.wet.some(x=>x>.95))
+ assert(g.wet.every((x,k)=>sim.pos[k*4]<25||x===0),'mist stays on the left')
+ assert(g.rest.every((x,i)=>i%4!==3||x===base[i]),'rest lengths remain unchanged')
+ const mist=salon.wetness
+ assert(salon.undo());assert.equal(salon.wetness,0);assert.deepEqual(g.rest,base)
+ Object.assign(f,{tool:1,motion:[5,.35,0]})
+ for(let i=0;i<30;i++){f.mouse[0]+=4;salon.paint(sim.pos,f,1/60,defaults);step(2)}
+ f.grab=false;f.motion=[0,0,0];step(195)
+ const shift=sim.pos.reduce((max,x,i)=>i%4===0?Math.max(max,Math.abs(x-free[i])):max,0)
+ assert(shift>9,'comb persists at rest '+shift)
+ assert(salon.memory.some(x=>x>15));salon.unstyle();assert.deepEqual(g.rest,base)
+ step(130)
+ f.mouse=[-46,274,0];f.tool=7
+ salon.pin(sim.pos,f)
+ assert.equal(salon.clips.length,1);assert(salon.clips[0].indices.length>1)
+ const gold=jewels.update(0,salon.clips)
+ assert(gold.some(x=>x===6));assert(gold.every(Number.isFinite))
+ step(70)
+ const up=new Salon(groom(288,signature));up.transfer(salon,true)
+ assert.equal(up.clips.length,1);up.clear();assert(up.g.pins.every(x=>x===0))
+ salon.pin(sim.pos,f);assert.equal(salon.clips.length,0);assert(g.pins.every(x=>x===0))
+ const rates=[]
+ Object.assign(f,{tool:6,grab:true,motion:[1,0,0],mouse:[-85,303,0],radius:64})
+ for(const heat of [0,1]){
+  salon.soak(1)
+  for(let i=0;i<28;i++)salon.paint(sim.pos,f,1/60,{...defaults,heat})
+  rates.push(1-salon.wetness)
+ }
+ assert(rates[1]>rates[0]*2,'heat accelerates drying')
+ assert(salon.memory.some(x=>x!==0))
+ console.log('Salon: local mist', (mist*100).toFixed(2)+'%, max comb shift',shift.toFixed(1)+' mm, hot/cold drying ratio',(rates[1]/rates[0]).toFixed(1))
+ for(const tie of [1,2]){
+  const h=groom(count,{...signature,tie});h.shell=shell
+  const look=new Salon(h);look.transfer(salon,false)
+  assert.equal(look.wetness,salon.wetness);assert(look.memory.every(x=>x===0))
+  const tail=new Dynamics(h)
+  assert(jewels.update(tie,[]).every(Number.isFinite))
+  Object.assign(f,{grab:false,tool:4,motion:[0,0,0],wind:.26,spin:.62,tilt:-.224})
+  const q=[20,114,64]
+  assert(worldPoint(localPoint(q,f),f).every((x,i)=>Math.abs(x-q[i])<.001))
+  for(let i=0;i<115;i++){
+   f.spin=.68*Math.sin(i/15);f.tilt=-.256*Math.cos(i/17);tail.step(f)
+  }
+  assert(tail.pos.every(Number.isFinite))
+  let deepest=0
+  for(let i=0;i<count;i++){
+   const k=i*N*4+60
+   assert(Math.hypot(h.rest[k],h.rest[k+1]-(tie===1?184:82))<=14.001)
+   deepest=Math.max(deepest,tail.pos[(i*N+63)*4+1])
+   for(let j=16;j<N;j++){
+    const at=i*N*4+j*4,p=tail.pos
+    assert(Math.hypot(p[at]-p[at-4],p[at+1]-p[at-3],p[at+2]-p[at-2])<h.rest[at+3]*1.029)
+   }
+  }
+  assert(deepest>395,'tail reaches below the shoulders at 56 cm')
+  console.log(tie===1?'Low tie':'High tie',deepest.toFixed(1)+' mm, tilt & stretch OK')
+ }
 }

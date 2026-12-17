@@ -10,4 +10,4 @@ createServer(async(req,res)=>{
   const body=await readFile(new URL('./dist'+path,import.meta.url))
   res.writeHead(200,{'Content-Type':files[path]+'; charset=utf-8','Cache-Control':'no-cache'});res.end(body)
  }catch{res.writeHead(500);res.end('Run npm run build first')}
-}).listen(port,'127.0.0.1',()=>console.log('Silk 2.0    http://127.0.0.1:'+port+'/'))
+}).listen(port,'127.0.0.1',()=>console.log('Silk 3.5    http://127.0.0.1:'+port+'/'))

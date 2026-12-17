@@ -6,7 +6,7 @@ import type {Mesh} from './model'
 export interface Pose {blink:number;breath:number;yaw:number;pitch:number;sway:number}
 export class Life{
  pose:Pose={blink:0,breath:0,yaw:0,pitch:0,sway:0}
- next=2.2;start=-1;double=false;look=0;dart=[0,0];random=rng(4127)
+ squint=0;next=2.2;start=-1;double=false;look=0;dart=[0,0];random=rng(4127)
  step(f:Frame,dt:number){
   const t=f.time,p=this.pose,r=this.random
   if(t>=this.next){this.start=t;this.double=r()<.18;this.next=t+2.4+r()*4.2}
@@ -18,7 +18,14 @@ export class Life{
   if(t>=this.look){this.look=t+.8+r()*2.6;this.dart=[(r()-.5)*.12,(r()-.5)*.07]}
   const c=cos(-f.spin),s=sin(-f.spin),vx=f.view[0]*c+f.view[2]*s,vz=f.view[2]*c-f.view[0]*s
   const front=ease(-.15,-.55,vz)
-  const yaw=sat(Math.atan2(vx,-vz),-.4,.4)*front+this.dart[0],pitch=sat(-f.view[1]*1.2,-.25,.25)*front+this.dart[1]
+  const tracking=f.mouse[0]<4000&&f.tool!==3&&f.tool!==4
+  const mx=tracking?sat(f.mouse[0]/235,-1,1):0,my=tracking?sat((f.mouse[1]-111)/260,-1,1):0
+  const blowing=f.grab&&(f.tool===2||f.tool===6||f.tool===5)
+  const close=blowing?front*ease(210,30,hypot(f.mouse[0],f.mouse[1]-111))*(f.tool===6?f.power*.7:.62):0
+  this.squint+=(max(close,.19*ease(.53,1,f.wind))-this.squint)*min(1,dt*14)
+  p.blink=max(p.blink,this.squint)
+  const yaw=sat(-Math.atan2(vx,-vz)+mx*.21,-.33,.33)*front+this.dart[0]
+  const pitch=sat(f.view[1]*.92+my*.165-f.tilt,-.19,.19)*front+this.dart[1]
   const k=min(1,dt*18)
   p.yaw+=(yaw-p.yaw)*k;p.pitch+=(pitch-p.pitch)*k
  }
@@ -127,6 +134,7 @@ export function deform(mesh:Mesh,pose:Pose,skirt:Float32Array){
  const M=mesh.vertices,A=mesh.anim,out=M.slice()
  const cy=cos(pose.yaw),sy=sin(pose.yaw),cp=cos(pose.pitch),sp=sin(pose.pitch)
  for(let i=0,k=0;k<M.length;i+=4,k+=10){
+  if(M[k+9]===6)continue
   const kind=A[i+3]
   let x=M[k],y=M[k+1],z=M[k+2]
   if(kind===1){x+=A[i]*pose.blink;y+=A[i+1]*pose.blink;z+=A[i+2]*pose.blink}

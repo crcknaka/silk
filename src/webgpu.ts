@@ -5,7 +5,7 @@ import {fibers,Groom} from './groom'
 import {N} from './base'
 import type {Mesh} from './model'
 import {COLS,ROWS} from './life'
-// Fixed-size uniforms, packed in vec4s. All strand data stays on the GPU between frames.
+// Fixed-size uniforms, packed in vec4s. The salon samples guide positions asynchronously only while needed.
 export class SilkGPU{
  name='WebGPU'
  canvas:HTMLCanvasElement;device:GPUDevice;ctx:GPUCanvasContext;format:GPUTextureFormat
@@ -14,6 +14,8 @@ export class SilkGPU{
  stages:GPURenderPipeline[]=[]
  vertices:GPUBuffer;uvs:GPUBuffer;anim:GPUBuffer;skirt:GPUBuffer;indices:GPUBuffer;texSet:GPUBindGroup;indexCount=0;per=0;count=0;grid:GPUBuffer;nearest:GPUBuffer
  dynamic:GPUBuffer[]=[]; strands:GPUBuffer; simSet:GPUBindGroup; drawSet:GPUBindGroup
+ position:GPUBuffer;restGPU:GPUBuffer;attrGPU:GPUBuffer;readback:GPUBuffer
+ sample:Float32Array;busy=false;sampledAt=-1000
  color:GPUTexture; depth:GPUTexture
  constructor(c:HTMLCanvasElement){this.canvas=c}
  alloc(size:number,usage:number,src?:ArrayBufferView){
@@ -31,7 +33,7 @@ export class SilkGPU{
   this.ctx.configure({device:d,format:this.format,alphaMode:'opaque'})
   d.pushErrorScope('validation')
   const C=GPUShaderStage.COMPUTE,V=GPUShaderStage.VERTEX,P=GPUShaderStage.FRAGMENT
-  this.uniform=this.alloc(160,GPUBufferUsage.UNIFORM)
+  this.uniform=this.alloc(176,GPUBufferUsage.UNIFORM)
   this.vertices=this.alloc(mesh.vertices.byteLength,GPUBufferUsage.VERTEX,mesh.vertices)
   this.uvs=this.alloc(mesh.uvs.byteLength,GPUBufferUsage.VERTEX,mesh.uvs)
   this.anim=this.alloc(mesh.anim.byteLength,GPUBufferUsage.VERTEX,mesh.anim)
@@ -94,13 +96,37 @@ export class SilkGPU{
   }
   this.count=g.count;this.per=per
   const size=g.rest.byteLength
-  const rest=alloc(size,g.rest),attr=alloc(g.attrs.byteLength,g.attrs)
-  const pos=alloc(size,g.rest),old=alloc(size,g.rest),hit=alloc(g.count*16),node=alloc(size*2)
+  const rest=this.restGPU=alloc(size,g.rest),attr=this.attrGPU=alloc(g.count*18*16+97*193*16,g.attrs)
+  if(g.shell)this.device.queue.writeBuffer(attr,g.count*18*16,g.shell as Float32Array<ArrayBuffer>)
+  this.sample=g.rest.slice()
+  this.readback=alloc(size,undefined,GPUBufferUsage.MAP_READ)
+  const pos=this.position=alloc(size,g.rest,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC),old=alloc(size,g.rest),hit=alloc(g.count*16),node=alloc(size*2)
   const strands=fibers(g.count,per)
   this.strands=alloc(strands.byteLength,strands,GPUBufferUsage.VERTEX)
   const group=(layout:GPUBindGroupLayout,items:GPUBuffer[])=>this.device.createBindGroup({layout,entries:items.map((buffer,binding)=>({binding,resource:{buffer}}))})
   this.simSet=group(this.simLayout,[this.uniform,rest,attr,pos,old,this.grid,hit,this.nearest,node])
   this.drawSet=group(this.drawLayout,[this.uniform,node,attr,this.grid])
+ }
+ style(g:Groom){
+  const q=this.device.queue
+  q.writeBuffer(this.restGPU,0,g.rest as Float32Array<ArrayBuffer>)
+  q.writeBuffer(this.attrGPU,g.count*16,g.pins as Float32Array<ArrayBuffer>)
+  q.writeBuffer(this.attrGPU,g.count*32,g.wet as Float32Array<ArrayBuffer>)
+ }
+ jewels(v:Float32Array){
+  this.device.queue.writeBuffer(this.vertices,this.vertices.size-v.byteLength,v as Float32Array<ArrayBuffer>)
+ }
+ capture(now:number){
+  if(this.busy||now-this.sampledAt<40||typeof GPUMapMode==='undefined')return
+  const b=this.readback,d=this.device,enc=d.createCommandEncoder()
+  this.busy=true;this.sampledAt=now
+  enc.copyBufferToBuffer(this.position,0,b,0,this.sample.byteLength)
+  d.queue.submit([enc.finish()])
+  b.mapAsync(GPUMapMode.READ).then(()=>{
+   if(this.readback===b)this.sample.set(new Float32Array(b.getMappedRange()))
+   b.unmap()
+  }).catch(()=>{/* A quality change or device loss invalidates the previous sample. */})
+    .finally(()=>{this.busy=false})
  }
  pose(skirt:Float32Array,_?:unknown){this.device.queue.writeBuffer(this.skirt,0,skirt as Float32Array<ArrayBuffer>)}
  resize(){

@@ -1,6 +1,6 @@
 struct Params {
  right:vec4f, down:vec4f, view:vec4f, sun:vec4f, dye:vec4f, info:vec4f,
- mouse:vec4f, act:vec4f, sim:vec4f, screen:vec4f
+ mouse:vec4f, act:vec4f, sim:vec4f, screen:vec4f, salon:vec4f
 }
 struct Cell { x:atomic<i32>, y:atomic<i32>, z:atomic<i32>, mass:atomic<i32> }
 struct Node { p:vec4f, light:vec4f }
@@ -28,13 +28,24 @@ fn project(q:vec3f)->vec4f{
  let grain=fract(52.982*fract(dot(i.clip.xy,vec2f(.06711,.005837))));
  return vec4f(base+vec3f((grain-.5)/192.),1.);
 }
+fn cellPos(q:vec3f)->vec3f {
+ return clamp(q/16.+vec3f(24,4,24),vec3f(1.),vec3f(46.999,62.999,46.999));
+}
+fn index3(q:vec3f)->u32 {
+ let xyz=vec3u(cellPos(q)); return xyz.x+48u*(xyz.y+64u*xyz.z);
+}
+fn mass(i:u32)->f32{return f32(cells[i].w);}
+fn density(q:vec3f)->f32{
+ let centre=q-vec3f(8.);let i=index3(centre);let f=fract(cellPos(centre));
+ let lo=mix(mix(mass(i),mass(i+1u),f.x),mix(mass(i+48u),mass(i+49u),f.x),f.y);
+ let top=i+3072u;
+ let hi=mix(mass(top),mass(top+1u),f.x);
+ let side=mix(mass(top+48u),mass(top+49u),f.x);
+ return mix(lo,mix(hi,side,f.y),f.z);
+}
 fn shadow(q:vec3f)->f32{
  var tau=0.;
- for(var n=1u;n<=8u;n++){
-  let pt=q+e.sun.xyz*(15.*f32(n));
-  let g=vec3u(clamp(pt/16.+vec3f(24,4,24),vec3f(0.),vec3f(47,63,47)));
-  tau+=f32(cells[g.x+48u*(g.y+64u*g.z)].w);
- }
+ for(var n=1u;n<=8u;n++){tau+=density(q+e.sun.xyz*(15.*f32(n)));}
  return exp(-tau*19./e.info.x);
 }
 @group(1) @binding(0) var atlas:texture_2d<f32>;
@@ -63,23 +74,26 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  else if(anim.w>2.5){pos+=skirtAt(anim.xy);}
  let swell=1.4*smoothstep(250.,320.,pos.y)*(1.-smoothstep(470.,610.,pos.y))*e.sim.w;
  let rise=1.2*smoothstep(236.,300.,pos.y)*(1.-smoothstep(560.,690.,pos.y))*e.sim.w;
- pos+=nor*swell-vec3f(0.,rise,0.);
- let bs=sin(e.info.w);let bc=cos(e.info.w);
- let x=mat3x3f(vec3f(bc,0.,-bs),vec3f(0.,1.,0.),vec3f(bs,0.,bc));
+ if(color.w<5.5){pos+=nor*swell-vec3f(0.,rise,0.);}
  let t=1.-smoothstep(205.,255.,pos.y);
- let q=mix(pos,x*pos,t);
- let n=mix(nor,x*nor,t);
+ let bs=sin(t*e.info.w);let bc=cos(t*e.info.w);let st=sin(t*e.salon.x);let ct=cos(t*e.salon.x);
+ let x=mat3x3f(vec3f(bc,0.,-bs),vec3f(0.,1.,0.),vec3f(bs,0.,bc))*
+  mat3x3f(vec3f(1.,0.,0.),vec3f(0.,ct,st),vec3f(0.,-st,ct));
+ let pivot=vec3f(0.,146.,0.);
+ let q=pivot+x*(pos-pivot);
+ let n=x*nor;
  let l=e.sun.xyz;let v=e.view.xyz;
  let lam=dot(n,l);
  let nh=dot(n,normalize(l+v));let nv=abs(dot(n,v));
  let rim=pow(clamp(1.-nv,0.,1.),3.);
- var d=.44+.66*max(0.,(lam+.22)/1.22)-.11*n.y;
+ var d=.456+.61*max(0.,(lam+.31)/1.31)-.08*n.y;
  var spec=pow(max(0.,nh),36.)*.125;
  if(color.w<.5){
   d*=.98-.2*smoothstep(214.,236.,q.y)*(1.-.75*smoothstep(250.,320.,q.y));spec=.04*pow(max(0.,nh),24.)+.06*rim;
- }else if(color.w<1.5){d=.69;spec=.01;}
+ }else if(color.w<1.5){d=.57;spec=.007;}
  else if(color.w<2.5){d=.45+.58*lam+.82*rim;spec=pow(abs(nh),12.);}
- else if(color.w>3.5&&color.w<4.5){spec=pow(max(0.,nh),80.)*.6;}
+ else if(color.w>3.5&&color.w<4.5){spec=pow(max(0.,nh),94.)*.77+.047*rim;}
+ else if(color.w>5.5){d=.51+.6*max(0.,lam)+.49*rim;spec=.84*pow(abs(nh),22.);}
  else {d=.59+.57*max(0.,lam)-.47*n.y;spec=.10*rim+.10*pow(max(0.,nh),10.);}
  let k=(.66+.34*shadow(q))*e.sun.w;
  return Body(project(q),color.rgb,uv,vec2f(d,spec)*k,color.w);
@@ -90,18 +104,18 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  var base=i.col;var alpha=1.;
  if(i.mat>.5&&i.mat<1.5){if(t.a<.04){discard;}base=t.rgb/t.a;alpha=t.a;}
  else if(i.mat<2.5||(i.mat>3.5&&i.mat<4.5)){if(t.a>.5){base=t.rgb/t.a;}}
- if(i.mat<.5){base*=vec3f(1.13,1.,.88);}else if(i.mat>3.5&&i.mat<4.5){base*=.86;}
+ if(i.mat<.5){base*=vec3f(1.10,1.,.926);}else if(i.mat>3.5&&i.mat<4.5){base*=.86;}
  return vec4f(base*i.light.x+vec3f(i.light.y),alpha);
 }
 @vertex fn fibre(@builtin(vertex_index) vi:u32,@builtin(instance_index) strand:u32,
  @location(0) A:vec4f,@location(1) B:vec4f)->Film{
  let j=vi/2u;let id=strand/u32(e.dye.w);
  let k=id*64u+j;let p=nodes[k].p;let s=nodes[k].light;
- let t=p.w;let wave=sin(B.x+t*B.y*5.7);let bend=cos(B.x+t*B.y*4.3);
+ let t=f32(j)/63.;let wet=p.w;let wave=sin(B.x+t*B.y*5.7);let bend=cos(B.x+t*B.y*4.3);
  let amount=smoothstep(0.,.27,t);
- let spread=(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
- let delta=vec3f(A.x*spread+B.z*wave*(.25+amount*.75)+B.w*6.*t*t,
-   B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+B.z*bend*(.25+amount*.75));
+ let spread=(1.-.61*wet)*(2.7+4.4*amount)*(1.-.59*smoothstep(.69,1.,t));
+ let frizz=1.-.85*wet;let delta=vec3f(A.x*spread+frizz*B.z*wave*(.25+amount*.75)+frizz*B.w*6.*t*t,
+   B.w*1.35-A.y*2.*(1.-smoothstep(.17,.28,t)),A.y*spread+frizz*B.z*bend*(.25+amount*.75));
  var clip=project(p.xyz+delta);
  let edge=f32(vi%2u)*2.-1.;
  let fade=1.-smoothstep(A.w-.069,A.w,t);
@@ -113,7 +127,7 @@ struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1
  let dye=e.dye.rgb;
  let diff=s.z*(1.+wave*.047);
  let highlight=s.w*(1.+B.w*.14);
- let col=(dye*diff+vec3f(1.031,.957,.882)*highlight)*value*e.sun.w;
+ let col=(dye*diff*mix(vec3f(.94,.88,.86),vec3f(1.04,1.02,1.),smoothstep(0.,.7,t))+vec3f(1.031,.957,.882)*highlight)*value*e.sun.w;
  let rgb=min(col,vec3f(.76))+.237*(vec3f(1.)-exp(-max(col-vec3f(.76),vec3f(0.))/.237));
  return Film(clip,vec4f(rgb,fade*select(.96,.50,B.z>2.)));
 }

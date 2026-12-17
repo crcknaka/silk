@@ -17,20 +17,22 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
  }
  const {vertices:M,indices:I}=model,vert=new Float32Array(M.length)
  for(let k=0;k<M.length;k+=10){
-  const y=M[k+1],a=viewer.spin*ease(255,205,y),c=cos(a),b=sin(a)
-  const x=M[k]*c+M[k+2]*b,z=M[k+2]*c-M[k]*b,nx=M[k+3]*c+M[k+5]*b,ny=M[k+4],nz=M[k+5]*c-M[k+3]*b,mat=M[k+9]
+  const wgt=ease(255,205,M[k+1]),a=viewer.spin*wgt,c=cos(a),b=sin(a),st=sin(viewer.tilt*wgt),ct=cos(viewer.tilt*wgt)
+  const y=146+(M[k+1]-146)*ct-M[k+2]*st,z0=(M[k+1]-146)*st+M[k+2]*ct,nz0=M[k+4]*st+M[k+5]*ct
+  const x=M[k]*c+z0*b,z=z0*c-M[k]*b,nx=M[k+3]*c+nz0*b,ny=M[k+4]*ct-M[k+5]*st,nz=nz0*c-M[k+3]*b,mat=M[k+9]
   const nd=nx*L[0]+ny*L[1]+nz*L[2],nh=nx*H[0]+ny*H[1]+nz*H[2],nv=nx*V[0]+ny*V[1]+nz*V[2]
-  let d=.44+.66*max(0,(nd+.22)/1.22)-.11*ny,spec=pow(max(0,nh),36)*.125
+  let d=.456+.61*max(0,(nd+.31)/1.31)-.08*ny,spec=pow(max(0,nh),36)*.125
   const rim=pow(1-sat(nv),3)
   if(mat===0){
    d*=.98-.2*ease(214,236,y)*(1-.75*ease(250,320,y))
    spec=.06*pow(max(0,nh),24)+.1*rim
-  }else if(mat===1){d=.69;spec=.01}
+  }else if(mat===1){d=.57;spec=.007}
   else if(mat===2){d=.45+.58*nd+.82*rim;spec=pow(abs(nh),12)}
-  else if(mat===4){spec=pow(max(0,nh),80)*.6}
+  else if(mat===4){spec=pow(max(0,nh),94)*.77+.047*rim}
+  else if(mat===6){d=.51+.6*max(0,nd)+.49*rim;spec=.84*pow(abs(nh),22)}
   else{d= .59+.57*max(0,nd)-.47*ny;spec=.10*rim+.10*pow(max(0,nh),10)}
   vert[k]=X+s*(x*R[0]+(y-Y)*R[1]+z*R[2]);vert[k+1]=Y0+s*(x*U[0]+(y-Y)*U[1]+z*U[2]);vert[k+2]=x*V[0]+(y-Y)*V[1]+z*V[2]
-  for(let j=0;j<3;j++)vert[k+3+j]=255*(d*M[k+6+j]+spec)*exposure
+  for(let j=0;j<3;j++)vert[k+3+j]=255*(d*M[k+6+j]*(mat===4?(j===1?.71:.81):1)+spec)*exposure
  }
  for(let k=0;k<I.length;k+=3){
   let a=I[k]*10,b=I[k+1]*10,c=I[k+2]*10
@@ -56,10 +58,10 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
   let px=0,py=0,pz=0,ld=0,ls=0;
   for(let j=0;j<N;j++){
    let k=(id*N+j)*8,t=j/(N-1),m=sin(phase+t*freq*5.7),v=cos(phase+t*freq*4.3)
-   const f=ease(0,.27,t),spread=(2.7+4.4*f)*(1-.59*ease(.69,1,t))
-   const x=D[k]+ax*spread+amp*m*(.25+f*.75)+skew*6*t*t
+   const f=ease(0,.27,t),wet=D[k+3],frizz=1-.85*wet,spread=(1-.61*wet)*(2.7+4.4*f)*(1-.59*ease(.69,1,t))
+   const x=D[k]+ax*spread+frizz*amp*m*(.25+f*.75)+frizz*skew*6*t*t
    const y=D[k+1]-Y+skew*1.35+(t<.22?-az*2:0)
-   const z=D[k+2]+az*spread+amp*v*(.25+f*.75)
+   const z=D[k+2]+az*spread+frizz*amp*v*(.25+f*.75)
    const dx=X+s*(x*R[0]+y*R[1]+z*R[2]),dy=Y0+s*(x*U[0]+y*U[1]+z*U[2]),dz=x*V[0]+y*V[1]+z*V[2]
    const dif=lum*D[k+6]*(1+.045*m),spec=lum*D[k+7]
    if(j){
@@ -76,9 +78,9 @@ export function draw(model:any,G:Groom,S:Dynamics,viewer:Frame,options:any,light
       if(z<Z[m])continue
       const aa=(c?alpha:1-alpha)*op
       if(aa>.16)Z[m]=z
-      const cd=ld+(dif-ld)*a,cs=ls+(spec-ls)*a
+      const cd=ld+(dif-ld)*a,cs=ls+(spec-ls)*a,tint=ease(0,.7,t)
       for(let j=0;j<3;j++){
-       const old=output[m*3+j],v=(C[j]*cd+(263-19*j)*cs)*exposure
+       const old=output[m*3+j],v=(C[j]*cd*(j===0?.94+.10*tint:j===1?.88+.14*tint:.86+.14*tint)+(263-19*j)*cs)*exposure
        output[m*3+j]=old+(v-old)*aa
       }
      }

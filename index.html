@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#201e1e">
-<title>Silk 2.0 – Симулятор волос</title>
+<title>Silk 3.5 – Симулятор волос</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23201E1E' rx='10'/%3E%3Cpath d='M9 29Q20 9 31 10M8 34Q22 14 33 15M14 35Q22 25 31 21' fill='none' stroke='%23e4c3a2' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -28,6 +28,10 @@
 <symbol id="mouse" viewBox="0 0 24 24"><rect x="5.6" y="2" width="12.8" height="20" rx="6.4"/><path d="M12 6v3"/></symbol>
 <symbol id="orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M4.6 9C-1 11 1 15.4 11 15.4S26 12.5 20 9M9 13l2.4 2.4L9 18"/></symbol>
 <symbol id="spin" viewBox="0 0 24 24"><path d="M5 8C7 3 14 2 17 6c2 2 1 3 3 6l-2 1v3l-1 1-3-.2v2M6 17c0-2 1-2-.5-5M2 17c-1 5 18 6 20 1M2 20v-3h3"/></symbol>
+<symbol id="headIcon" viewBox="0 0 24 24"><path d="M7.5 21v-3.5a8.6 8.6 0 1 1 12-8L22 14h-3v2a2 2 0 0 1-2 2h-3v3M2 14l-1 3 3-1M1 17l5-5m9-2h1"/></symbol>
+<symbol id="waterIcon" viewBox="0 0 24 24"><path d="M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z M8.5 14a3.6 3.6 0 0 0 3.5 3.5"/></symbol>
+<symbol id="dryerIcon" viewBox="0 0 24 24"><path d="M7 3.5a5.5 5.5 0 0 0 0 11L17 12V6L7 3.5Zm2 11 1.5 6H14l-2-7M20 6h2m-2 3h3m-3 3h2"/><circle cx="7" cy="9" r="2.1"/></symbol>
+<symbol id="pinIcon" viewBox="0 0 24 24"><path d="M4.2 15 15 4.2a3.4 3.4 0 0 1 4.8 4.8L9 19.8a3.4 3.4 0 0 1-4.8-4.8ZM7 17l9.8-9.8"/><circle cx="6" cy="17.5" r="2.6" fill="currentColor"/></symbol>
 </defs>
 </svg>
 <main id="studio">
@@ -42,7 +46,7 @@
    <svg viewBox="0 0 44 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" aria-hidden="true">
     <path d="M3 30C4 13 27 19 30 3M2 37C8 21 32 27 36 6M5 42C16 29 37 34 41 13M12 45C26 37 38 39 42 23"/>
    </svg>
-   <span>Silk</span><em>Hair Studio <b>2.0</b></em>
+   <span>Silk</span><em>Hair Studio <b>3.5</b></em>
   </div>
   <section class="actions">
    <button id="info" class="round" aria-label="Как управлять" title="Как управлять"><svg class="icon"><use href="#help"/></svg></button>
@@ -57,6 +61,10 @@
    <button data-tool="1" aria-pressed="false" title="Расчёска (2)"><svg class="icon"><use href="#comb"/></svg>Расчёска</button>
    <button data-tool="2" aria-pressed="false" title="Ветер (3)"><svg class="icon"><use href="#windIcon"/></svg>Ветер</button>
    <button data-tool="3" aria-pressed="false" title="Вращать камеру (4)"><svg class="icon"><use href="#orbit"/></svg>Обзор</button>
+   <button data-tool="4" aria-pressed="false" title="Повернуть голову (5)"><svg class="icon"><use href="#headIcon"/></svg>Голова</button>
+   <button data-tool="5" aria-pressed="false" title="Распылить воду (6)"><svg class="icon"><use href="#waterIcon"/></svg>Вода</button>
+   <button data-tool="6" aria-pressed="false" title="Сушить и уложить (7)"><svg class="icon"><use href="#dryerIcon"/></svg>Фен</button>
+   <button data-tool="7" aria-pressed="false" title="Поставить или снять заколку (8)"><svg class="icon"><use href="#pinIcon"/></svg>Заколка</button>
    <i></i>
    <button id="pauseBtn" class="round" title="Пауза (пробел)" aria-label="Пауза"><svg class="icon"><use href="#pause"/></svg></button>
   </div>
@@ -68,7 +76,7 @@
  <div id="speed"><span id="api"></span><span id="stats"></span><span id="fps"></span></div>
  <aside>
   <div class="row heading">
-   <nav><button id="locksTab" aria-pressed="true">Волосы</button><button id="lightTab" aria-pressed="false">Студия</button></nav>
+   <nav><button id="locksTab" aria-pressed="true">Волосы</button><button id="styleTab" aria-pressed="false">Укладка</button><button id="lightTab" aria-pressed="false">Студия</button></nav>
    <button id="resetBtn" aria-label="Сбросить настройки" title="Сбросить настройки (R)"><svg class="icon"><use href="#reset"/></svg></button>
   </div>
   <section id="groom">
@@ -81,9 +89,30 @@
 <label><span class="row">Длина<output for="length"></output></span><input id="length" type="range" min="26" max="86" value="56" data-unit=" см"></label>
 <label><span class="row">Объём<output for="volume"></output></span><input id="volume" type="range" min="0" max="100" value="64" data-unit="%"></label>
 <label><span class="row">Завиток<output for="curl"></output></span><input id="curl" type="range" min="0" max="100" value="72" data-unit="%"></label>
+<label id="partControl"><span class="row">Пробор<output for="part"></output></span><input id="part" type="range" min="-100" max="100" value="0" data-unit="%"></label>
 <label><span class="row">Упругость<output for="spring"></output></span><input id="spring" type="range" min="0" max="100" value="51" data-unit="%"></label>
 <label><span class="row">Сила ветра<output for="wind"></output></span><input id="wind" type="range" min="0" max="100" value="0" data-unit="%"></label>
 
+   </div>
+  </section>
+  <section id="styling" hidden>
+   <h2>Хвост</h2>
+   <div id="ties" class="choices"><button aria-pressed="true">Распустить</button><button aria-pressed="false">Низкий</button><button aria-pressed="false">Высокий</button></div>
+   <div class="section water">
+    <div class="row"><h2>Влажность волос</h2><span id="wetValue">0%</span></div>
+    <div id="moisture" aria-hidden="true"></div>
+    <div class="row action"><button id="soak"><svg class="icon"><use href="#waterIcon"/></svg>Намочить</button><button id="dry">Высушить всё</button></div>
+   </div>
+   <div class="sliders">
+<label><span class="row">Радиус<output for="radius"></output></span><input id="radius" type="range" min="16" max="68" value="34" data-unit=" мм"></label>
+<label><span class="row">Фиксация<output for="hold"></output></span><input id="hold" type="range" min="0" max="100" value="78" data-unit="%"></label>
+<label><span class="row">Нагрев фена<output for="heat"></output></span><input id="heat" type="range" min="0" max="100" value="68" data-unit="%"></label>
+<label><span class="row">Напор<output for="pressure"></output></span><input id="pressure" type="range" min="10" max="100" value="70" data-unit="%"></label>
+   </div>
+   <div class="section">
+    <div class="row"><h2>Заколки</h2><span id="clipCount">0 / 5</span></div>
+    <div class="row action"><button id="undoPin" disabled>Снять одну</button><button id="clearPins" disabled>Снять все</button></div>
+    <div class="history"><button id="undoStroke" title="Отменить последний штрих или изменение влажности (Z)" disabled>Отменить</button><button id="unstyle" title="Убрать следы расчёски и фена"><svg class="icon"><use href="#reset"/></svg>Сбросить укладку</button></div>
    </div>
   </section>
   <section id="lighting" hidden>
@@ -109,11 +138,15 @@
 <dialog id="guide">
  <div class="row"><h2>Как управлять</h2><button class="round" aria-label="Закрыть" id="done"><svg class="icon"><use href="#close"/></svg></button></div>
  <div><svg class="icon"><use href="#hand"/></svg><p><b>Захват</b>Потяните прядь за середину или кончики. При быстром отпускании волосы сохраняют инерцию.</p></div>
- <div><svg class="icon"><use href="#comb"/></svg><p><b>Расчёска</b>Проведите по волосам от корней к концам или в сторону, чтобы разделить пряди.</p></div>
+ <div><svg class="icon"><use href="#comb"/></svg><p><b>Расчёска</b>Проведите в сторону, чтобы уложить пряди. «Фиксация» определяет, насколько хорошо они запоминают направление.</p></div>
  <div><svg class="icon"><use href="#windIcon"/></svg><p><b>Ветер</b>Удерживайте кнопку мыши или палец и ведите в сторону потока. Ползунок задаёт постоянный ветер.</p></div>
  <div><svg class="icon"><use href="#orbit"/></svg><p><b>Обзор</b>Вращайте сцену в режиме обзора или правой кнопкой мыши. Колесо и жест двумя пальцами меняют масштаб. С увеличением можно сдвигать кадр, удерживая Shift.</p></div>
+ <div><svg class="icon"><use href="#headIcon"/></svg><p><b>Голова</b>Поверните или наклоните голову движением мыши. Отпустите, и модель плавно вернётся в исходную позу.</p></div>
+ <div><svg class="icon"><use href="#waterIcon"/></svg><p><b>Вода</b>Задержите распылитель над прядью. Мокрые волосы темнеют и собираются в тонкие пучки. «Намочить» действует на всю голову.</p></div>
+ <div><svg class="icon"><use href="#dryerIcon"/></svg><p><b>Фен</b>Зажмите и ведите по волосам. Стрелка показывает направление воздуха. Горячий поток лучше фиксирует изгиб влажных прядей.</p></div>
+ <div><svg class="icon"><use href="#pinIcon"/></svg><p><b>Заколки и хвосты</b>Нажмите на прядь ниже виска. Повторное нажатие снимает заколку. Можно также нажать P, удерживая прядь «Захватом». Хвост выбирается в «Укладке».</p></div>
  <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
- <footer>1–4 &nbsp; Инструменты &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
+ <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–8 &nbsp; Инструменты &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
 </dialog>
 <script src="app.js"></script>
 </body></html>

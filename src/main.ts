@@ -3,6 +3,9 @@ import {groom} from './groom'
 import {frame,Frame} from './physics'
 import {portrait,textures} from './model'
 import {Life,Skirt} from './life'
+import {Salon,defaults} from './salon'
+import {Jewels} from './jewels'
+import {bodyShell} from './contact'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
 import {SilkCPU} from './software'
@@ -27,11 +30,13 @@ function val(id:string){
  return Number(slider.defaultValue)||0
 }
 const mesh=portrait(),skirt=new Skirt(mesh),f=frame()
+const shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
+let salon:Salon|undefined,tie=0,shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
 let life=new Life()
 let engine:SilkGPU|SilkGL|SilkCPU
 let canvas=$<HTMLCanvasElement>('#hair')
-const vec=new Float32Array(40)
-let width=0,height=0,ratio=1,scale=1,focusY=0,zoom=100,pan=0
+const vec=new Float32Array(44)
+let wetFrame=0,width=0,height=0,ratio=1,scale=1,focusY=0,zoom=100,pan=0
 let light=0,tone=2,style=1,quality=small.matches?0:1,auto=false,paused=false
 let yaw=-.19,pitch=.076,aim:number|null=null,shake=-1
 let hintId:number,toastId:number,dirty=true,rebuild=true,needsSize=true,sleep=0
@@ -39,7 +44,9 @@ let run=false,saving=false,gen=0
 const levelsGL=[{g:144,f:36},{g:216,f:48},{g:288,f:58},{g:360,f:64}]
 const levelsCPU=[{g:144,f:16},{g:144,f:23},{g:216,f:22},{g:216,f:30}]
 const cuts=[{name:'Гладкие',cm:62,curl:4,vol:45,layers:.12},{name:'Волны',cm:56,curl:72,vol:64,layers:.32},{name:'Локоны',cm:49,curl:100,vol:87,layers:.52}]
-const instructions=['Потяните прядь и отпустите','Ведите по волосам от корней к концам','Зажмите и ведите в сторону потока','Потяните, чтобы повернуть камеру']
+const instructions=['Потяните прядь и отпустите','Ведите по волосам от корней к концам','Зажмите и ведите в сторону потока','Потяните, чтобы повернуть камеру',
+ 'Ведите в сторону или вверх и отпустите','Зажмите, чтобы намочить прядь',
+ 'Ведите в сторону потока, задержитесь для сушки','Нажмите на прядь или на заколку, чтобы снять её']
 function wake(){sleep=0;dirty=true}
 function press(b:Element,on:boolean){b.setAttribute('aria-pressed',String(on))}
 function select(list:string,n:number){buttons(list).forEach((b,i)=>press(b,i===n))}
@@ -55,7 +62,7 @@ function tip(){
 }
 function label(i:HTMLInputElement){
  i.style.setProperty('--progress',((+i.value- +i.min)/(+i.max- +i.min))*100+'%')
- const s=i.value+i.dataset.unit
+ const s=i.id==='part'?(+i.value===0?'По центру':Math.abs(+i.value)+'% '+(+i.value<0?'влево':'вправо')):i.value+i.dataset.unit
  i.setAttribute('aria-valuetext',s);$<HTMLOutputElement>('output[for="'+i.id+'"]').value=s
 }
 function setValue(key:string,n:number){const i=input(key);i.value=String(n);label(i)}
@@ -66,6 +73,41 @@ function applyCut(i:number){
 function applyColor(i:number){tone=i;select('#swatches button',i);$('#tintName').textContent=shades[i][0];dirty=true}
 function applyLight(i:number){light=i;select('#presets button',i);setValue('azimuth',0);dirty=true}
 function applyQuality(i:number){quality=i;select('#quality button',i);rebuild=needsSize=true;wake()}
+function tab(index:number){
+ ;['groom','styling','lighting'].forEach((id,i)=>$('#'+id).hidden=i!==index)
+ select('nav button',index)
+}
+function undoStroke(){
+ if(salon?.undo()){updateStyle();note('Действие отменено')}
+}
+function updateStyle(accessories=false){
+ if(!salon)return
+ if(engine instanceof SilkGPU)engine.style(salon.g)
+ if(accessories){
+  const v=jewels.update(tie,salon.clips)
+  if(!(engine instanceof SilkCPU))engine.jewels(v)
+  const n=salon.clips.length
+  $('#clipCount').textContent=n+' / 5'
+  button('#undoPin').disabled=button('#clearPins').disabled=n===0
+ }
+ button('#undoStroke').disabled=salon.history.length===0
+ const percent=Math.round(salon.wetness*100)
+ if($('#wetValue').textContent!==percent+'%'){
+  $('#wetValue').textContent=percent+'%'
+  $('#moisture').style.setProperty('--wet',percent+'%')
+ }
+ wake()
+}
+function positions(){return engine instanceof SilkGPU?engine.sample:engine.sim.pos}
+function pin(){
+ if(!salon||!run)return
+ note(salon.pin(positions(),f));updateStyle(true)
+}
+function setTie(n:number){
+ tie=n;select('#ties button',n);input('part').disabled=!!n
+ $('#partControl').hidden=!!n
+ rebuild=true;wake()
+}
 function initButtons(){
  const mk=(parent:string,txt:string,click:()=>void)=>{
   const b=document.createElement('button');b.textContent=txt;b.addEventListener('click',click);$(parent).append(b);return b
@@ -80,13 +122,20 @@ function initButtons(){
  })
  lights.forEach((v,i)=>mk('#presets',v[0],()=>applyLight(i)))
  levels.forEach((v,i)=>mk('#quality',v.name,()=>applyQuality(i)))
- for(const id of ['locksTab','lightTab'])$('#'+id).onclick=()=>{
-  const lighting=id==='lightTab';$('#lighting').hidden=!lighting;$('#groom').hidden=lighting
-  select('nav button',lighting?1:0)
- }
+ ;['locksTab','styleTab','lightTab'].forEach((id,i)=>$('#'+id).onclick=()=>tab(i))
+ buttons('#ties button').forEach((b,i)=>{
+  b.innerHTML='<span class="pic"><img alt="" src="'+previews[3+i]+'"></span>'+b.textContent
+  b.onclick=()=>{if(i!==tie)setTie(i)}
+ })
+ $('#undoStroke').onclick=undoStroke
+ $('#soak').onclick=()=>{salon?.checkpoint();salon?.soak(1);updateStyle()}
+ $('#dry').onclick=()=>{salon?.checkpoint();salon?.soak(0);updateStyle()}
+ $('#clearPins').onclick=()=>{salon?.clear();updateStyle(true)}
+ $('#undoPin').onclick=()=>{salon?.detach(-1);updateStyle(true)}
+ $('#unstyle').onclick=()=>{salon?.checkpoint();salon?.unstyle();updateStyle();note('Следы расчёски и фена убраны')}
  for(const i of rangeList)i.oninput=()=>{
   label(i)
-  if(['length','volume','curl'].includes(i.id))rebuild=true
+  if(['length','volume','curl','part'].includes(i.id))rebuild=true
   if(i.id==='wind'&&paused)pause(false)
   wake()
  }
@@ -108,7 +157,8 @@ function initButtons(){
  $('#photo').onclick=snapshot
 }
 function reset(){
- release();f.time=f.spin=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life()
+ release();salon=undefined;shapeKey='';wetFrame=0;setTie(0);tab(0)
+ f.time=f.spin=f.tilt=headX=headY=turnX=turnY=vx=vy=0;shake=-1;aim=null;orbit(false);skirt.reset();life=new Life()
  yaw=-.19;pitch=.076;pan=0;zoom=100;pause(false)
  rangeList.forEach(i=>{i.value=i.defaultValue;label(i)})
  applyCut(1);applyColor(2);applyLight(0);choose(0);applyQuality(quality);needsSize=true
@@ -129,15 +179,18 @@ function pause(value:boolean){
 function orbit(on:boolean){auto=on;aim=null;press($('#turn'),on);dirty=true}
 function choose(i:number){
  release();f.tool=i
- icon(brush,['hand','comb','windIcon','orbit'][i])
- touch.classList.toggle('tool',i===1||i===2);touch.classList.toggle('orbit',i===3)
+ icon(brush,['hand','comb','windIcon','orbit','headIcon','waterIcon','dryerIcon','pinIcon'][i])
+ brush.dataset.mode=String(i)
+ if(i===1||i>=5)tab(1)
+ if(small.matches&&run)note(instructions[i])
+ touch.classList.toggle('tool',i!==0&&i!==3);touch.classList.toggle('orbit',i===3)
  select('[data-tool]',i);tip()
 }
 function setZoom(next:number){zoom=Math.round(sat(next,75,275));if(zoom<=100)pan=0;dirty=true;framing()}
 function framing(){
  const top=small.matches?min(54,height*.107):height*.077
- const bottom=small.matches?74:min(150,height*.162)
- const length=max(407,val('length')*10.6)
+ const bottom=small.matches?74:min(150,max(86,height*.162))
+ const length=max(407,val('length')*(11.05+(tie?.25:0)+wetFrame*(.45+1.12*val('curl')/100)))
  const base=min((height-top-bottom)/length,width*.92/435)
  scale=max(.08,base*zoom/100)
  const natural=(height*.5-top)/max(.08,base)
@@ -154,8 +207,16 @@ function resize(){
 }
 function reload(){
  const p=(engine.name==='WebGPU'?levels:engine.name==='WebGL 2'?levelsGL:levelsCPU)[quality]
- const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers})
- engine.load(g,p.f)
+ const g=groom(p.g,{cm:val('length'),volume:val('volume')/100,curl:val('curl')/100,layers:cuts[style].layers,tie,part:val('part')/100})
+ g.shell=shell
+ const old=salon,key=[style,tie,val('length'),val('volume'),val('curl'),val('part')].join('/')
+ salon=new Salon(g)
+ if(old){
+  if(old.clips.length&&key!==shapeKey)note('Форма изменилась, заколки сняты')
+  salon.transfer(old,key===shapeKey)
+ }
+ shapeKey=key
+ engine.load(g,p.f);updateStyle(true)
  $('#api').textContent=engine.name
  $('#details').textContent=engine.name+' · '+p.g.toLocaleString('ru')+' направляющих · '+(p.g*p.f).toLocaleString('ru')+' волосков · 64 точки на прядь'
  $('#stats').textContent=(p.g*p.f).toLocaleString('ru')+' волосков'
@@ -170,7 +231,7 @@ function uniforms(){
  vec.set([...f.right,scalePx*2/canvas.width,...f.down,scalePx*2/canvas.height,...f.view,focusY,
    ...sun,a[4]*val('power')/100,c[1]/255,c[2]/255,c[3]/255,engine.per,
    engine.count,scalePx,0,f.spin,f.mouse[0],f.mouse[1],f.motion[0],f.motion[1],f.radius,f.tool,+f.grab,+f.fresh,
-   f.time,f.stiffness,f.wind,life.pose.breath,width/height,life.pose.yaw,light,life.pose.pitch])
+   f.time,f.stiffness,f.wind,life.pose.breath,width/height,life.pose.yaw,light,life.pose.pitch,f.tilt,f.power,tie,settings.heat])
  vec[22]=life.pose.blink
  return vec
 }
@@ -178,19 +239,21 @@ let pointer:number|null=null,mode='',lastX=0,lastY=0,pinchDist=0,pinchZoom=0
 const points=new Map<number,number[]>()
 function hideRing(){brush.style.display='none'}
 function release(){
- f.grab=f.fresh=false;f.mouse=[5000,5000,0];f.motion=[0,0,0];mode='';pointer=null;points.clear()
+ headX=headY=0;f.grab=f.fresh=false;f.mouse=[5000,5000,0];f.motion=[0,0,0];mode='';pointer=null;points.clear()
  touch.classList.remove('held');hideRing();wake()
 }
 function ring(x:number,y:number){
  if((!f.grab&&f.tool===0)||mode==='orbit'||mode==='pan'||f.tool===3){hideRing();return}
- const w=f.tool===0?22:sat(f.radius*scale*(f.tool===1?2.45:3.4),42,140)
+ const w=f.tool===0?22:f.tool===4||f.tool===7?48:sat(f.radius*scale*(f.tool===1?3.1:3.24),42,205)
+ if(f.tool===1&&hypot(f.motion[0],f.motion[1])>.1)brush.style.setProperty('--teeth',Math.atan2(f.motion[1],f.motion[0])-Math.PI/2+'rad')
+ if(f.tool===6)brush.style.setProperty('--direction',Math.atan2(f.motion[1],f.motion[0])+'rad')
  Object.assign(brush.style,{display:'flex',left:x+'px',top:y+'px',width:w+'px',height:w+'px'})
  brush.querySelector('svg')!.style.display=f.tool===0?'none':'block';brush.classList.toggle('on',f.grab)
 }
 function setMouse(x:number,y:number){
  f.mouse[0]=(x-width*.5)/scale+focusY*f.right[1]
  f.mouse[1]=(y-height*.5)/scale+focusY*f.down[1]
- f.radius=max(34,20/scale)
+ f.radius=max(val('radius'),16/scale)
 }
 function distance(){const [a,b]=Array.from(points.values());return hypot(a[0]-b[0],a[1]-b[1])}
 function local(e:PointerEvent){const r=touch.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
@@ -207,7 +270,11 @@ touch.onpointerdown=e=>{
  if(mode==='handle'){
   if(paused)pause(false)
   f.grab=f.fresh=true;setMouse(x,y)
-  f.motion=f.tool===2?[rx>0?-1:1,0,0]:[0,0,0]
+  f.motion=(f.tool===2||f.tool===6)?[rx>0?-1:1,0,0]:[0,0,0]
+  if(f.tool===4){headX=turnX;headY=turnY;shake=-1}
+  if(f.tool===7){pin();f.grab=f.fresh=false}
+  if(f.tool===1||f.tool===5||f.tool===6)salon?.checkpoint()
+  if(f.tool===5&&salon?.paint(positions(),f,.045,settings))updateStyle()
   touch.classList.add('held')
  }else{f.mouse=[5000,5000,0];f.motion=[0,0,0]}
  hint.style.opacity='0';lastX=x;lastY=y;ring(x,y);wake()
@@ -222,8 +289,11 @@ touch.onpointermove=e=>{
  if(mode==='orbit'){yaw-=dx*.008;pitch=sat(pitch+dy*.005,-.51,.64);dirty=true;return}
  if(mode==='pan'){pan=sat(pan-dy/scale,-155,val('length')*8);framing();dirty=true;return}
  if(f.tool===3)return
- if(f.grab&&f.tool===2){
-  const d=hypot(dx,dy);if(d>.3)f.motion=[mix(f.motion[0],dx/d,.55),mix(f.motion[1],dy/d,.55),0]
+ if(f.grab&&f.tool===4){
+  headX=sat(headX+dx*.009,-.88,.88);headY=sat(headY+dy*.005*(f.view[2]>0?-1:1),-.29,.29)
+ }else if(f.grab&&(f.tool===2||f.tool===6)){
+  const d=hypot(dx,dy)
+  if(d>.3)f.motion=unit(mix(f.motion[0],dx/d,.61),mix(f.motion[1],dy/d,.61),0)
  }else if(f.mouse[0]<4000){
   const s=hypot(dx,dy);if(s<280){f.motion=[sat(f.motion[0]+dx/scale*.57,-23,23),sat(f.motion[1]+dy/scale*.57,-23,23),0]}
  }
@@ -251,9 +321,11 @@ document.addEventListener('keydown',e=>{
  }
  if(e.repeat)return
  if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible'))){e.preventDefault();pause(!paused)}
+ if(e.code==='KeyZ'&&!f.grab)undoStroke()
  if(e.code==='KeyR')reset()
  if(e.code==='KeyF')toggleFocus()
- if(['1','2','3','4'].includes(e.key))choose(+e.key-1)
+ if(e.code==='KeyP'&&f.tool===0&&f.grab)pin()
+ if(/^[1-8]$/.test(e.key))choose(+e.key-1)
 })
 function snapshot(){
  if(!run||saving)return
@@ -266,7 +338,7 @@ function snapshot(){
   ctx.drawImage(canvas,-(canvas.width-copy.width)/2,0)
   copy.toBlob(b=>{
    if(!b){note('Не удалось создать снимок');return}
-   const link=document.createElement('a');link.download='Silk-2-'+cuts[style].name+'-'+val('length')+'.png'
+   const link=document.createElement('a');link.download='Silk-3.5-'+cuts[style].name+'-'+val('length')+'.png'
    link.href=URL.createObjectURL(b);document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000);note('Снимок готов')
   })
@@ -290,12 +362,21 @@ function tick(now:number){
  try{
   if(needsSize)resize()
   if(rebuild)reload()
+  // Ease the framing out as soaked waves relax, never under an active brush.
+  if(!f.grab&&salon&&zoom===100&&abs(salon.wetness-wetFrame)>.003){
+   wetFrame=mix(wetFrame,salon.wetness,paused?1:1-Math.exp(-dt*5))
+   framing();dirty=true
+  }
   if(auto&&!guide.open){yaw+=dt*.32;dirty=true}
   if(aim!==null){const d=aim-yaw;yaw+=d*(1-Math.exp(-dt*9));if(abs(d)<.003){yaw=aim;aim=null}dirty=true}
   Object.assign(f,camera(yaw,pitch))
   f.wind=val('wind')/100;f.stiffness=val('spring')/100
+  f.radius=max(val('radius'),16/scale)
+  settings.heat=val('heat')/100;settings.power=f.power=val('pressure')/100;settings.hold=val('hold')/100
   // The model is alive while the scene runs: the simulation no longer sleeps.
   if(!paused&&!guide.open){
+   if(engine instanceof SilkGPU&&(f.tool===1||f.tool>=5||f.grab&&f.tool===0))engine.capture(now)
+   if(salon?.paint(positions(),f,dt,settings))updateStyle()
    sleep+=dt;acc+=dt
    while(acc>=1/120){
     acc-=1/120;f.time+=1/120
@@ -305,9 +386,14 @@ function tick(now:number){
      const u=f.time-shake;nod=.58*sin(6.7*u)*sin(PI*min(1,u/1.76))
      if(u>=1.76)shake=-1
     }
-    f.spin=nod+life.pose.sway
+    // A damped head joint leaves the lengths free to follow with inertia.
+    const manual=f.grab&&f.tool===4
+    const k=manual?345:99,c=manual?32:14
+    vx+=((headX-turnX)*k-c*vx)/120;vy+=((headY-turnY)*k-c*vy)/120
+    turnX+=vx/120;turnY+=vy/120
+    f.spin=nod+life.pose.sway+turnX;f.tilt=turnY
     engine.step(uniforms(),f);skirt.step(f)
-    if(!f.grab||f.tool!==2){f.motion[0]*=.39;f.motion[1]*=.39}
+    if(!f.grab||(f.tool!==2&&f.tool!==6)){f.motion[0]*=.39;f.motion[1]*=.39}
     f.fresh=false;dirty=true
    }
   }

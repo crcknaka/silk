@@ -3,7 +3,7 @@
 import vm from 'node:vm'
 import fs from 'node:fs'
 import {strict as assert} from 'node:assert'
-const html=fs.readFileSync(new URL('Silk-2.html',import.meta.url),'utf8')
+const html=fs.readFileSync(new URL('Silk-3.5.html',import.meta.url),'utf8')
 const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
 assert(html.includes('id="touch"'))
 assert(!html.includes('<script src='))
@@ -32,7 +32,7 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
  })
  const pass=fake({draw:(n,count)=>{if(count)record(n,count)},dispatchWorkgroups:n=>{assert(n>=1);compute++}})
  const gpu=fake({
-  queue:fake({writeBuffer:(b,o,v)=>{assert(b.size>=v.byteLength);if(v.length===40)assert(v.every(Number.isFinite))},onSubmittedWorkDone:()=>Promise.resolve()}),
+  queue:fake({writeBuffer:(b,o,v)=>{assert(b.size>=v.byteLength+o);if(v.length===44)assert(v.every(Number.isFinite))},onSubmittedWorkDone:()=>Promise.resolve()}),
   createBuffer:b=>fake(b),createTexture:()=>fake({}),createCommandEncoder:()=>fake({beginComputePass:()=>pass,beginRenderPass:()=>pass}),
   createShaderModule:()=>({}),lost:new Promise(()=>{}),popErrorScope:()=>Promise.resolve(null)
  })
@@ -71,11 +71,12 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   }
   if(m[0].includes('type="range"')){el.defaultValue=el.value;ranges.push(el);nodes['output[for="'+m[1]+'"]']=new Element()}
  }
- for(let i=0;i<4;i++)tools.push(new Element())
+ for(let i=0;i<8;i++)tools.push(new Element())
  nodes['#tip span']=new Element()
  nodes['#loading p']=new Element()
  nodes['#angles'].children=[new Element(),new Element(),new Element()]
- nodes.nav=new Element();nodes.nav.children=[nodes['#locksTab'],nodes['#lightTab']]
+ nodes['#ties'].children=[new Element(),new Element(),new Element()]
+ nodes.nav=new Element();nodes.nav.children=[nodes['#locksTab'],nodes['#styleTab'],nodes['#lightTab']]
  const doc={
   querySelector(sel){assert(nodes[sel],sel);return nodes[sel]},
   querySelectorAll(sel){return sel==='input[type=range]'?ranges:sel==='[data-tool]'?tools:nodes[sel.split(' ')[0]].children},
@@ -90,11 +91,11 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   requestAnimationFrame:fn=>{raf=fn},URL,Blob,setTimeout(){},clearTimeout(){},
   console:{warn:(...a)=>errors.push(a.map(String).join(' '))}
  })
- vm.runInContext(source,ctx,{filename:'Silk-2.bundle.js'})
+ vm.runInContext(source,ctx,{filename:'Silk-3.5.bundle.js'})
  await new Promise(resolve=>setImmediate(resolve))
  assert.equal(nodes['#api'].textContent,mode,errors.join(' / '))
  assert(nodes['#loading'].hidden)
- assert.equal(ranges.length,7)
+ assert.equal(ranges.length,12)
  let now=0
  async function tick(){
   raf(now+=16.67);await Promise.resolve()
@@ -130,6 +131,20 @@ for(const mode of ['Canvas','WebGL 2','WebGPU']){
   const e={button:0,pointerId:1,clientX:mobile?172:435,clientY:mobile?268:420,preventDefault(){}}
   t.onpointerdown(e);await tick();t.onpointermove({...e,clientX:e.clientX+47});await tick();t.handlers.pointerup(e);await tick()
  }
+ nodes['#styleTab'].click();assert(!nodes['#styling'].hidden)
+ nodes['#soak'].click();assert.equal(nodes['#wetValue'].textContent,'100%')
+ nodes['#undoStroke'].click();assert.equal(nodes['#wetValue'].textContent,'0%')
+ nodes['#soak'].click()
+ for(const i of [4,5,6,7,1]){
+  tools[i].click();await tick()
+  const e={button:0,pointerId:1,clientX:mobile?172:435,clientY:mobile?235:365,preventDefault(){}}
+  t.onpointerdown(e);await tick();t.onpointermove({...e,clientX:e.clientX+37,clientY:e.clientY-15});await tick();t.handlers.pointerup(e);await tick()
+ }
+ for(const i of [1,2,0]){
+  nodes['#ties'].children[i].click();await tick();assert.equal(nodes['#part'].disabled,!!i)
+ }
+ for(const id of ['unstyle','clearPins','dry'])nodes['#'+id].click()
+ assert.equal(nodes['#wetValue'].textContent,'0%')
  for(const i of ranges){i.value=i.max;i.oninput();await tick()}
  nodes['#lightTab'].click();assert(nodes['#groom'].hidden)
  for(const i of nodes['#presets'].children){i.click();await tick()}
