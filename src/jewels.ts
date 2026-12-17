@@ -11,7 +11,7 @@ export class Jewels{
   const n=this.start=mesh.vertices.length/10
   const count=n+slots*S
   const expand=(v:Float32Array,k:number)=>{const a=new Float32Array(count*k);a.set(v);return a}
-  mesh.vertices=expand(mesh.vertices,10);mesh.uvs=expand(mesh.uvs,2);mesh.anim=expand(mesh.anim,4)
+  mesh.vertices=expand(mesh.vertices,10);mesh.uvs=expand(mesh.uvs,2);mesh.anim=expand(mesh.anim,4);mesh.talk=expand(mesh.talk,6)
   const I=new Uint32Array(mesh.indices.length+slots*A*B*6)
   I.set(mesh.indices);let k=mesh.indices.length
   for(let id=0;id<slots;id++)for(let i=0;i<A;i++)for(let j=0;j<B;j++){

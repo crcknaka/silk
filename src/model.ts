@@ -9,8 +9,8 @@ export function provide(a:Assets){({data,image,fabric}=a)}
 // normal, a colour baked from the atlas and a material: 0 skin, 1 alpha-tested card,
 // 3 cloth, 4 eyes, 5 skirt. Textured materials read the atlas through uvs.
 // anim holds per-vertex motion data, by its w: 1 blink offset, 2 eye pivot, 3 skirt grid cell,
-// 4 smile offset, 5 raised-brow offset. Material 7 is the shorts under the skirt.
-export interface Mesh {vertices:Float32Array;indices:Uint32Array;uvs:Float32Array;anim:Float32Array;atlas:ImageBitmap[]|null;fabric:ImageBitmap[]|null}
+// 4 smile offset, 5 raised-brow offset. talk holds the offsets of parted and pressed lips. Material 7 is the shorts under the skirt.
+export interface Mesh {vertices:Float32Array;indices:Uint32Array;uvs:Float32Array;anim:Float32Array;talk:Float32Array;atlas:ImageBitmap[]|null;fabric:ImageBitmap[]|null}
 export function portrait():Mesh{
  const view=new DataView(data.buffer,data.byteOffset,data.byteLength)
  if(view.getUint32(0,true)!==0x4b4c4953)throw Error('Not a Silk model')
@@ -38,6 +38,13 @@ export function portrait():Mesh{
    if(!hidden&&!anim[v*4+3]&&Math.hypot(x,y,z)>.25)anim.set([x,y,z,kind],v*4)
   })
  }
+ // Version 4: parted lips and pressed lips, six floats per vertex.
+ const talk=new Float32Array(count*6)
+ if(view.getUint32(4,true)>=4)for(const slot of [0,3]){
+  const moving=new DataView(data.buffer,at,4).getUint32(0,true);at+=4
+  const ids=take(Uint32Array,moving*4),offsets=take(Int16Array,moving*6)
+  ids.forEach((v,i)=>talk.set([offsets[i*3]/16,offsets[i*3+1]/16,offsets[i*3+2]/16],v*6+slot))
+ }
  const vertices=new Float32Array(count*10),uvs=new Float32Array(count*2)
  for(let i=0;i<count;i++){
   const k=i*10
@@ -55,7 +62,7 @@ export function portrait():Mesh{
   }
   for(let i=0;i<count;i++)if(vertices[i*10+9]===4&&Math.sign(vertices[i*10])===side)anim.set([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2,2],i*4)
  }
- return {vertices,indices,uvs,anim,atlas:null,fabric:null}
+ return {vertices,indices,uvs,anim,talk,atlas:null,fabric:null}
 }
 // Centre (left side, x > 0) and radius of the eyeball, for the wet lid rim.
 export function eyeball(mesh:Mesh){

@@ -59,6 +59,8 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
 layout(location=3) in vec2 coord;
 layout(location=4) in vec4 anim;
+layout(location=5) in vec3 parted;
+layout(location=6) in vec3 pressed;
 uniform sampler2D skirtTex;
 out vec3 col;out vec2 uv;out vec2 light;flat out float mat;out float roots;out vec3 nrm;
 vec3 skirtAt(vec2 g){
@@ -75,6 +77,7 @@ vec3 gaze(vec3 d){
 }
 void main(){
  vec3 pos=position,nor=normal;
+ pos+=parted*u[12].z+pressed*u[12].w;
  if(anim.w>.5&&anim.w<1.5)pos+=anim.xyz*u[5].z;
  else if(anim.w>1.5&&anim.w<2.5){pos=anim.xyz+gaze(pos-anim.xyz);nor=gaze(nor);}
  else if(anim.w>2.5&&anim.w<3.5)pos+=skirtAt(anim.xy);
@@ -152,7 +155,7 @@ void main(){
   vec3 q=normalize(nrm);float side=clamp(dot(q,u[2].xyz),0.,1.);
   base*=(.50+.50*smoothstep(-.62,-.02,q.y))*mix(.55,1.,smoothstep(.35,.85,side))*vec3(1.,.975,.96);
  }
- float gloss=.32*clamp((1.-t.a)*4.5,0.,1.);
+ float gloss=.13*clamp((1.-t.a)*4.5,0.,1.);
  vec3 shade=mat<.5?skinLight(base,nrm,light.x,light.y/max(light.x,1e-3)+gloss,pore,dp):base*light.x+vec3(light.y);
  if(cloth)shade=clothLight(base,nrm,relief,slope,skirtCloth,light.x);
  else if(mat>3.5&&mat<4.5){
@@ -236,6 +239,8 @@ export class SilkGL{
   gl.vertexAttribPointer(3,2,gl.FLOAT,false,8,0);gl.enableVertexAttribArray(3)
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.anim,gl.STATIC_DRAW)
   gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(4)
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.talk,gl.STATIC_DRAW)
+  for(const i of [0,1]){gl.vertexAttribPointer(5+i,3,gl.FLOAT,false,24,12*i);gl.enableVertexAttribArray(5+i)}
   this.hair=gl.createVertexArray()!;gl.bindVertexArray(this.hair)
   this.buffer=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer)
   for(let i=0;i<2;i++){gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);gl.enableVertexAttribArray(i)}

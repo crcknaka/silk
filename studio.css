@@ -282,3 +282,10 @@ nav button[aria-pressed=true]{color:var(--gold)}
  #ties{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 #ties button{white-space:normal;line-height:1.15}
+#brush[data-mode="8"].snip svg{animation:snip .15s ease-in-out}
+@keyframes snip{0%{transform:scaleY(1.25)}45%{transform:scaleY(.34)}100%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){#brush.snip svg{animation:none!important}}
+/* The zoom buttons move above the tools when both would not fit in one row. */
+@media(min-width:761px) and (max-width:1500px){#zoom{top:128px;bottom:auto;flex-direction:column}#actual{width:42px!important}}
+@media(min-width:761px) and (max-width:1500px) and (max-height:770px){#zoom{top:104px}}
+@media(max-width:360px){.actions{gap:3px}.actions button,#photo{width:34px;height:34px}}

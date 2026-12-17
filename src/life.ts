@@ -3,10 +3,16 @@ import type {Frame} from './physics'
 import type {Mesh} from './model'
 // Idle life of the model: blinking, breathing, gaze and a slight head sway.
 // Everything follows simulation time, so pausing the scene freezes it too.
-export interface Pose {blink:number;breath:number;yaw:number;pitch:number;sway:number;smile:number;brow:number;shift:number;wind:number;time:number;hem:number}
+export interface Pose {blink:number;breath:number;yaw:number;pitch:number;sway:number;smile:number;brow:number;shift:number;wind:number;time:number;hem:number
+ part:number;purse:number;turn:number;nod:number}
+// Steps of 1/120 s between a movement of the pointer and the eyes.
+const REACTION=32
 export class Life{
  pose:Pose
- constructor(hem=0){this.pose={blink:0,breath:0,yaw:0,pitch:0,sway:0,smile:0,brow:0,shift:0,wind:0,time:0,hem}}
+ constructor(hem=0){this.pose={blink:0,breath:0,yaw:0,pitch:0,sway:0,smile:0,brow:0,shift:0,wind:0,time:0,hem,part:0,purse:0,turn:0,nod:0}}
+ // Where the pointer is, in millimetres of the view plane. Set by the app.
+ watch={x:0,y:0,on:false};queue:number[][]=[];seen=[0,0];noticed=-9;interest=0
+ lips=0;lipsNext=1.5;shock=0
  mood=0;moodNext=4;squint=0;next=2.2;start=-1;double=false;look=0;dart=[0,0];random=rng(4127)
  step(f:Frame,dt:number){
   const t=f.time,p=this.pose,r=this.random
@@ -18,27 +24,55 @@ export class Life{
   // Weight shift between the feet, in millimetres at the hips.
   p.shift=7*sin(2*PI*t/11)+2.5*sin(t*.53+1)
   p.wind=f.wind;p.time=t
-  // Look toward the camera when it is in front of her, with small saccades.
-  if(t>=this.look){this.look=t+.8+r()*2.6;this.dart=[(r()-.5)*.12,(r()-.5)*.07]}
-  const c=cos(-f.spin),s=sin(-f.spin),vx=f.view[0]*c+f.view[2]*s,vz=f.view[2]*c-f.view[0]*s
-  const front=ease(-.15,-.55,vz)
-  const tracking=f.mouse[0]<4000&&f.tool!==3&&f.tool!==4
-  const mx=tracking?sat(f.mouse[0]/235,-1,1):0,my=tracking?sat((f.mouse[1]-111)/260,-1,1):0
+  // She looks at the camera, or at the pointer once she has noticed it: the eyes react
+  // after a quarter of a second, the head follows them slowly and only part of the way.
+  if(t>=this.look){this.look=t+.8+r()*2.6;this.dart=[(r()-.5)*.11,(r()-.5)*.06]}
+  const c=cos(-f.spin),s=sin(-f.spin),vz=f.view[2]*c-f.view[0]*s
+  const front=ease(-.15,-.55,vz),w=this.watch,q=this.queue
+  if(w.on&&hypot(w.x-this.seen[0],w.y-this.seen[1])>3){this.seen=[w.x,w.y];this.noticed=t}
+  // Nothing moves for a while: the glance drifts back to the camera.
+  const alert=w.on&&t-this.noticed<5?1:0
+  q.push([w.x,w.y,alert]);if(q.length>REACTION)q.shift()
+  const [qx,qy,qon]=q[0]
+  this.interest+=(qon-this.interest)*min(1,dt*(qon?7:2.2))
+  const aim=(reach:number,x:number,y:number)=>{
+   const dx=f.view[0]*reach+f.right[0]*x+f.down[0]*y,dy=f.view[1]*reach+f.right[1]*x+f.down[1]*y,dz=f.view[2]*reach+f.right[2]*x+f.down[2]*y
+   return [-Math.atan2(dx,-dz),Math.atan2(dy,hypot(dx,dz))]
+  }
+  const camera=aim(1,0,0),spot=aim(430,qx,qy-122)
+  const there=[0,1].map(i=>camera[i]+(i?spot[i]-camera[i]:Math.atan2(sin(spot[i]-camera[i]),cos(spot[i]-camera[i])))*this.interest)
+  // While a hand works on the hair the head keeps still.
+  const free=front*(f.grab?0:1),slow=min(1,dt*(f.grab?1.2:2.1))
+  p.turn+=(sat((there[0]-camera[0])*.42,-.2,.2)*free-p.turn)*slow
+  p.nod+=(sat((there[1]-camera[1])*.34,-.09,.11)*free-p.nod)*slow
   const blowing=f.grab&&(f.tool===2||f.tool===6||f.tool===5)
-  const close=blowing?front*ease(210,30,hypot(f.mouse[0],f.mouse[1]-111))*(f.tool===6?f.power*.7:.62):0
+  const close=blowing?front*ease(210,30,hypot(f.mouse[0],f.mouse[1]-122))*(f.tool===6?f.power*.7:.62):0
   this.squint+=(max(close,.19*ease(.53,1,f.wind))-this.squint)*min(1,dt*14)
   // Relaxed lids rest a little over the iris.
   p.blink=max(p.blink,this.squint,.13)
-  const yaw=sat(-Math.atan2(vx,-vz)+mx*.21,-.33,.33)*front+this.dart[0]
-  const pitch=sat(f.view[1]*.92+my*.165-f.tilt,-.19,.19)*front+this.dart[1]
-  const k=min(1,dt*18)
+  const still=1-.7*this.interest
+  const yaw=sat(Math.atan2(sin(there[0]-f.spin),cos(there[0]-f.spin)),-.4,.4)*front+this.dart[0]*still
+  const pitch=sat(there[1]-f.tilt,-.24,.27)*front+this.dart[1]*still
+  const k=min(1,dt*10)
   p.yaw+=(yaw-p.yaw)*k;p.pitch+=(pitch-p.pitch)*k
   // A light smile now and then while she looks at the camera. Wind and air
   // blown at the face lift the brows and take the smile away.
   if(t>=this.moodNext){this.moodNext=t+3+r()*6;this.mood=r()<.6?.35+r()*.5:0}
   const startled=max(close*1.4,ease(.45,1,f.wind)*.6)
-  const smile=this.mood*front*(1-sat(startled*1.5)),brow=sat(startled+.25*this.mood*front)
+  const smile=this.mood*front*(1-sat(startled*1.5)),brow=sat(startled+.25*this.mood*front+.4*this.shock*front)
   const m=min(1,dt*2.2)
+  // Small movements of the mouth: the lips part on a breath, press together, or
+  // purse in a stream of air. A snip of the scissors surprises her a little.
+  if(t>=this.lipsNext){
+   this.lips=this.lips?0:r()<.58?.45+r()*.4:-(.25+r()*.3)
+   this.lipsNext=t+(this.lips?.7+r()*1.1:1.6+r()*3.6)
+  }
+  this.shock=max(0,this.shock-dt*1.4)
+  const calm=1-.6*p.smile
+  const part=max(max(0,this.lips)*calm,.14*max(0,p.breath),.75*this.shock*front)*(1-sat(close*2))
+  const purse=max(max(0,-this.lips)*calm,sat(close*1.5)*.55)
+  const speed=min(1,dt*(this.shock>0?9:4.2))
+  p.part+=(part-p.part)*speed;p.purse+=(purse-p.purse)*speed
   p.smile+=(smile-p.smile)*m;p.brow+=(brow-p.brow)*min(1,dt*(brow>p.brow?7:2))
  }
 }
@@ -164,12 +198,14 @@ export function blouseHem(mesh:Mesh){
 }
 // CPU version of the vertex animation, for the Canvas renderer.
 export function deform(mesh:Mesh,pose:Pose,skirt:Float32Array){
- const M=mesh.vertices,A=mesh.anim,out=M.slice()
+ const M=mesh.vertices,A=mesh.anim,L=mesh.talk,out=M.slice()
  const cy=cos(pose.yaw),sy=sin(pose.yaw),cp=cos(pose.pitch),sp=sin(pose.pitch)
  for(let i=0,k=0;k<M.length;i+=4,k+=10){
   if(M[k+9]===6)continue
   const kind=A[i+3]
   let x=M[k],y=M[k+1],z=M[k+2]
+  const q=i/4*6
+  x+=L[q]*pose.part+L[q+3]*pose.purse;y+=L[q+1]*pose.part+L[q+4]*pose.purse;z+=L[q+2]*pose.part+L[q+5]*pose.purse
   if(kind===1){x+=A[i]*pose.blink;y+=A[i+1]*pose.blink;z+=A[i+2]*pose.blink}
   else if(kind===2){
    let dx=x-A[i],dy=y-A[i+1],dz=z-A[i+2]

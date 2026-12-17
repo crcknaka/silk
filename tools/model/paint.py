@@ -54,16 +54,16 @@ tint(blob(ex+13,ey-2,9,8),(.70,.56,.50),.34)              # outer corner
 # The inside of the mouth has its own bright red islands in the layout.
 for ux,vy,uw,vh in ((0,.33,.17,.15),(.73,.83,.22,.17)):
     r_=skin[int(vy*S_):int((vy+vh)*S_),int(ux*S_):int((ux+uw)*S_)]
-    r_[r_[...,0]-r_[...,1]>.34]=(.17,.06,.055)
+    r_[r_[...,0]-r_[...,1]>.34]=(.26,.10,.085)
 lm=ss(.15,.75,lw)*hit
 # Fine vertical creases that fan out, a lighter middle of the lower lip, a soft edge.
 fan=x/(1+.012*np.abs(y-ly)*np.sign(y-ly+1e-6));crease=(np.sin(fan*3.1+1.3*np.sin(y*.35))+.7*np.sin(fan*5.3+y*.2)+.5*np.sin(fan*8.7))/2.2
 rose=np.array(LIPS,np.float32);detail_=skin.mean(-1,keepdims=True)/max(1e-3,float(skin[lm>.8].mean()))
-skin[:]=skin*(1-(lm*.8)[...,None])+rose*(.45+.55*np.clip(detail_,.5,1.5))*(lm*.8)[...,None]
-skin[:]*=1+(lm*(.03*crease+.10*np.exp(-(x/11)**2-((y-ly-6)/4)**2)-.07*ss(12,24,np.abs(x))))[...,None]
+skin[:]=skin*(1-(lm*.66)[...,None])+rose*(.45+.55*np.clip(detail_,.5,1.5))*(lm*.66)[...,None]
+skin[:]*=1+(lm*(.045*crease-.05*ss(12,24,np.abs(x))))[...,None]
 atlas[0:S_,0:S_,3]=1-.22*ss(.4,.95,lw)*hit*(nz_<0)           # alpha carries the gloss of the lips
 mouth=(np.abs(y-ly)<17)&(np.abs(x)<32)&(z<-35)
-shade=np.where(mouth,.92*ss(.42,.88,occ),.62*ss(.25,.95,occ))*hit
+shade=np.where(mouth,.84*ss(.42,.9,occ),.62*ss(.25,.95,occ))*hit
 skin[:]*=1-shade[...,None]*np.array([.86,1.,1.])
 rng_=np.random.default_rng(11)                             # a few faint freckles
 fr=np.zeros((S_,S_),np.float32);ys,xs=np.nonzero((blob(ex-6,ey+30,27,13)>.35)&(lm<.05))

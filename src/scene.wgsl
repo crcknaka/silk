@@ -96,9 +96,11 @@ fn gaze(d:vec3f)->vec3f{
 }
 struct Body { @builtin(position) clip:vec4f, @location(0) col:vec3f, @location(1) uv:vec2f,
  @location(2) light:vec2f, @location(3) @interpolate(flat) mat:f32, @location(4) roots:f32, @location(5) nrm:vec3f }
-@vertex fn skin(@location(0) rest:vec3f,@location(1) bind:vec3f,@location(2) color:vec4f,@location(3) uv:vec2f,@location(4) anim:vec4f)->Body{
+@vertex fn skin(@location(0) rest:vec3f,@location(1) bind:vec3f,@location(2) color:vec4f,@location(3) uv:vec2f,@location(4) anim:vec4f,
+ @location(5) parted:vec3f,@location(6) pressed:vec3f)->Body{
  // Blink morph, eye rotation, skirt and breathing, then the head turn.
  var pos=rest;var nor=bind;
+ pos+=parted*e.more.z+pressed*e.more.w;
  if(anim.w>.5&&anim.w<1.5){pos+=anim.xyz*e.info.z;}
  else if(anim.w>1.5&&anim.w<2.5){pos=anim.xyz+gaze(pos-anim.xyz);nor=gaze(nor);}
  else if(anim.w>2.5&&anim.w<3.5){pos+=skirtAt(anim.xy);}
@@ -195,7 +197,7 @@ fn clothLight(base:vec3f,nrm:vec3f,v:f32,slope:vec2f,skirtCloth:bool,k:f32)->vec
   base*=(.50+.50*smoothstep(-.62,-.02,q.y))*mix(.55,1.,smoothstep(.35,.85,side))*vec3f(1.,.975,.96);
  }
  // The atlas keeps the gloss of the lips in its alpha.
- let gloss=.32*clamp((1.-t.a)*4.5,0.,1.);
+ let gloss=.13*clamp((1.-t.a)*4.5,0.,1.);
  var shade=base*i.light.x+vec3f(i.light.y);
  if(i.mat<.5){shade=skinLight(base,i.nrm,i.light.x,i.light.y/max(i.light.x,1e-3)+gloss,pore,vec2f(dp.x,dp.y));}
  else if(cloth){shade=clothLight(base,i.nrm,relief,slope,skirtCloth,i.light.x);}

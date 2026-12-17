@@ -125,6 +125,19 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
  for(let n=0;n<120;n++){g.time+=1/120;skirt.step(g)}
  const pulled=Math.hypot(...[0,1,2].map(c=>skirt.disp[skirt.held*4+c]))
  assert(pulled>25,'hem follows the pointer: '+pulled)
+ // The gaze reacts to the pointer late, turns the head a little and lets go later.
+ {
+  const look=new Life(),q={...frame(),...camera(Math.PI,0)},run=s=>{for(let n=0;n<s*120;n++){q.time+=1/120;look.step(q,1/120)}}
+  run(1.5);const before=look.pose.yaw
+  look.watch={x:200,y:122,on:true};run(.2);assert(Math.abs(look.pose.yaw-before)<.07,'no instant reaction')
+  run(1.1);const eyes=look.pose.yaw-before,head=look.pose.turn
+  assert(Math.abs(eyes)>.15,'eyes follow: '+eyes);assert(Math.abs(head)>.06&&Math.abs(head)<.21&&Math.sign(head)===Math.sign(eyes),'head follows: '+head)
+  look.watch.x=-200;run(1.5);assert(Math.sign(look.pose.yaw)===-Math.sign(eyes),'other side')
+  run(9);assert(Math.abs(look.pose.turn)<.03,'the glance returns to the camera')
+  let part=0,purse=0;for(let n=0;n<40;n++){run(.5);part=Math.max(part,look.pose.part);purse=Math.max(purse,look.pose.purse);assert(look.pose.part>=0&&look.pose.part<=1&&look.pose.purse<=.6)}
+  assert(part>.3&&purse>.15,'the mouth moves: '+part+' '+purse)
+  assert(body.talk.some(v=>Math.abs(v)>1),'mouth morphs')
+ }
  const life=new Life(),h=frame();let closed=0
  for(let n=0;n<120*10;n++){h.time+=1/120;life.step(h,1/120);closed=Math.max(closed,life.pose.blink)}
  assert(closed>.95,'blinks')

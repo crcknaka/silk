@@ -13,7 +13,7 @@ export class SilkGPU{
  uniform:GPUBuffer;fallAttr:GPUBuffer;fallNode:GPUBuffer;fallSet:GPUBindGroup;falling=0;simLayout:GPUBindGroupLayout;drawLayout:GPUBindGroupLayout
  steps:Record<string,GPUComputePipeline>={}
  stages:GPURenderPipeline[]=[]
- vertices:GPUBuffer;uvs:GPUBuffer;anim:GPUBuffer;skirt:GPUBuffer;indices:GPUBuffer;texSet:GPUBindGroup;indexCount=0;per=0;count=0;grid:GPUBuffer;nearest:GPUBuffer
+ vertices:GPUBuffer;uvs:GPUBuffer;anim:GPUBuffer;talk:GPUBuffer;skirt:GPUBuffer;indices:GPUBuffer;texSet:GPUBindGroup;indexCount=0;per=0;count=0;grid:GPUBuffer;nearest:GPUBuffer
  dynamic:GPUBuffer[]=[]; strands:GPUBuffer; simSet:GPUBindGroup; drawSet:GPUBindGroup
  position:GPUBuffer;restGPU:GPUBuffer;attrGPU:GPUBuffer;readback:GPUBuffer
  sample:Float32Array;busy=false;sampledAt=-1000
@@ -38,6 +38,7 @@ export class SilkGPU{
   this.vertices=this.alloc(mesh.vertices.byteLength,GPUBufferUsage.VERTEX,mesh.vertices)
   this.uvs=this.alloc(mesh.uvs.byteLength,GPUBufferUsage.VERTEX,mesh.uvs)
   this.anim=this.alloc(mesh.anim.byteLength,GPUBufferUsage.VERTEX,mesh.anim)
+  this.talk=this.alloc(mesh.talk.byteLength,GPUBufferUsage.VERTEX,mesh.talk)
   this.skirt=this.alloc(COLS*ROWS*16,GPUBufferUsage.STORAGE)
   this.indices=this.alloc(mesh.indices.byteLength,GPUBufferUsage.INDEX,mesh.indices)
   // Skin atlas with a prepared mip chain. A transparent texel selects the baked colours.
@@ -85,12 +86,13 @@ export class SilkGPU{
   ]}
   const coords:GPUVertexBufferLayout={arrayStride:8,attributes:[{shaderLocation:3,format:'float32x2',offset:0}]}
   const motion:GPUVertexBufferLayout={arrayStride:16,attributes:[{shaderLocation:4,format:'float32x4',offset:0}]}
+  const mouth:GPUVertexBufferLayout={arrayStride:24,attributes:[{shaderLocation:5,format:'float32x3',offset:0},{shaderLocation:6,format:'float32x3',offset:12}]}
   const fibre:GPUVertexBufferLayout={arrayStride:32,stepMode:'instance',attributes:[
    {shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}
   ]}
   this.stages=['bg','skin','fibre'].map((entryPoint,i)=>d.createRenderPipeline({
    label:entryPoint,layout:i===1?textured:draw,
-   vertex:{module:rm,entryPoint,buffers:i===0?[]:i===1?[body,coords,motion]:[fibre]},
+   vertex:{module:rm,entryPoint,buffers:i===0?[]:i===1?[body,coords,motion,mouth]:[fibre]},
    fragment:{module:rm,entryPoint:['paint','solid','strandColor'][i],targets:[{format:this.format,writeMask:7}]},
    primitive:{topology:i===2?'triangle-strip':'triangle-list'},
    depthStencil:{depthWriteEnabled:i>0,depthCompare:i?'less':'always',format:'depth24plus'},
@@ -200,7 +202,7 @@ export class SilkGPU{
   })
   pass.setBindGroup(0,this.drawSet)
   pass.setPipeline(this.stages[0]);pass.draw(3)
-  pass.setPipeline(this.stages[1]);pass.setBindGroup(1,this.texSet);pass.setVertexBuffer(0,this.vertices);pass.setVertexBuffer(1,this.uvs);pass.setVertexBuffer(2,this.anim);pass.setIndexBuffer(this.indices,'uint32');pass.drawIndexed(this.indexCount)
+  pass.setPipeline(this.stages[1]);pass.setBindGroup(1,this.texSet);pass.setVertexBuffer(0,this.vertices);pass.setVertexBuffer(1,this.uvs);pass.setVertexBuffer(2,this.anim);pass.setVertexBuffer(3,this.talk);pass.setIndexBuffer(this.indices,'uint32');pass.drawIndexed(this.indexCount)
   pass.setPipeline(this.stages[2]);pass.setVertexBuffer(0,this.strands);pass.draw(N*2,this.count*this.per)
   if(this.falling){pass.setBindGroup(0,this.fallSet);pass.draw(N*2,this.falling*this.per)}
   pass.end();d.queue.submit([enc.finish()])

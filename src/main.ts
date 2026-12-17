@@ -6,6 +6,7 @@ import {Life,Skirt,blouseHem} from './life'
 import {Salon,defaults} from './salon'
 import {Jewels} from './jewels'
 import {Trim} from './trim'
+import {Sound} from './sound'
 import {bodyShell,scalpFit} from './contact'
 import {SilkGPU} from './webgpu'
 import {SilkGL} from './webgl'
@@ -32,7 +33,7 @@ function val(id:string){
 }
 const mesh=portrait(),skirt=new Skirt(mesh),f=frame(),hem=blouseHem(mesh),eye=eyeball(mesh)
 const skull=scalpFit(mesh),shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
-const trim=new Trim()
+const trim=new Trim(),sound=new Sound()
 let salon:Salon|undefined,tie=0,bang=0,dye=4,cutFrom=[0,0],shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
 let life=new Life(hem)
 let engine:SilkGPU|SilkGL|SilkCPU
@@ -105,7 +106,9 @@ function updateStyle(accessories=false){
 function positions(){return engine instanceof SilkGPU?engine.sample:engine.sim.pos}
 function pin(){
  if(!salon||!run)return
+ const before=salon.clips.length
  note(salon.pin(positions(),f));updateStyle(true)
+ if(salon.clips.length!==before){sound.clip(salon.clips.length<before);buzz(12)}
 }
 function setTie(n:number){
  tie=n;remember();select('#ties button',n);input('part').disabled=!!n
@@ -123,11 +126,21 @@ function tint(part:'roots'|'ends'|null){
  salon.checkpoint();salon.tone(part,dyeColour());updateStyle()
  note(part?(dye<dyes.length?'Краска нанесена: ':'Краска смыта: ')+(part==='roots'?'корни':'концы'):'Краска смыта')
 }
+function buzz(ms:number){if(sound.on&&matchMedia('(pointer:coarse)').matches)navigator.vibrate?.(ms)}
+function setSound(on:boolean){
+ sound.toggle(on);const b=$('#sound')
+ icon(b,on?'soundOn':'soundOff');press(b,on);b.title=(on?'Выключить звук':'Включить звук')+' (M)';b.setAttribute('aria-label',b.title)
+ try{localStorage.setItem('silk-sound',on?'1':'0')}catch{/* Storage can be blocked: the choice lasts for the session. */}
+}
 // The scissors cut along the path of the pointer, the ends fall.
 function snip(to:number[]){
  if(!salon)return
  const ends=salon.snip(positions(),f,cutFrom,to);cutFrom=to
- if(ends.length){trim.add(ends,salon.g.count);updateStyle()}
+ if((ends.length||f.fresh)&&sound.snip(ends.length/90)){
+  if(ends.length)buzz(9)
+  brush.classList.remove('snip');void brush.offsetWidth;brush.classList.add('snip')
+ }
+ if(ends.length){life.shock=min(1,life.shock+.25);trim.add(ends,salon.g.count);updateStyle()}
 }
 function initButtons(){
  const mk=(parent:string,txt:string,click:()=>void)=>{
@@ -179,6 +192,9 @@ function initButtons(){
  $('#pauseBtn').onclick=()=>pause(!paused)
  $('#resetBtn').onclick=()=>{reset();writeLook();note('Исходные настройки восстановлены')}
  $('#focus').onclick=toggleFocus
+ $('#sound').onclick=()=>{setSound(!sound.on);sound.wake();sound.tap()}
+ let quiet=false;try{quiet=localStorage.getItem('silk-sound')==='0'}catch{/* Same as above. */}
+ setSound(!quiet)
  $('#in').onclick=()=>setZoom(zoom+15);$('#out').onclick=()=>setZoom(zoom-15)
  $('#actual').onclick=()=>{pan=0;setZoom(100)}
  $('#info').onclick=()=>{release();guide.showModal()}
@@ -293,13 +309,15 @@ function uniforms(){
    engine.count,scalePx,0,f.spin,f.mouse[0],f.mouse[1],f.motion[0],f.motion[1],f.radius,f.tool,+f.grab,+f.fresh,
    f.time,f.stiffness,f.wind,life.pose.breath,width/height,life.pose.yaw,light,life.pose.pitch,f.tilt,f.power,tie,settings.heat])
  vec[22]=life.pose.blink
- vec.set([life.pose.smile,life.pose.brow,life.pose.shift,val('highlights')/100,hem,val('flyaways')/100,0,0,...eye],44)
+ vec.set([life.pose.smile,life.pose.brow,life.pose.shift,val('highlights')/100,hem,val('flyaways')/100,life.pose.part,life.pose.purse,...eye],44)
  return vec
 }
+let pace=0,moved=0
 let pointer:number|null=null,mode='',lastX=0,lastY=0,pinchDist=0,pinchZoom=0
 const points=new Map<number,number[]>()
 function hideRing(){brush.style.display='none'}
 function release(){
+ if(f.grab&&f.tool===0)sound.release(pace)
  headX=headY=0;f.grab=f.fresh=false;f.mouse=[5000,5000,0];f.motion=[0,0,0];mode='';pointer=null;points.clear()
  touch.classList.remove('held');hideRing();wake()
 }
@@ -319,10 +337,21 @@ function setMouse(x:number,y:number){
 function brushSize(){return f.tool===9?max(val('dab'),9/scale):max(val('radius'),16/scale)}
 function distance(){const [a,b]=Array.from(points.values());return hypot(a[0]-b[0],a[1]-b[1])}
 function local(e:PointerEvent){const r=touch.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+// She follows the pointer over the whole window, the panel included. A finger is
+// watched for a moment after it lifts.
+let watchOff=0
+window.addEventListener('pointermove',watch);window.addEventListener('pointerdown',watch)
+window.addEventListener('pointerup',e=>{if((e as PointerEvent).pointerType==='touch')watchOff=window.setTimeout(()=>life.watch.on=false,1800)})
+document.documentElement?.addEventListener('pointerleave',()=>life.watch.on=false)
+function watch(e:PointerEvent){
+ clearTimeout(watchOff)
+ const r=touch.getBoundingClientRect()
+ life.watch.x=(e.clientX-r.left-width*.5)/scale;life.watch.y=(e.clientY-r.top-height*.5)/scale+focusY;life.watch.on=true
+}
 touch.oncontextmenu=e=>e.preventDefault()
 touch.onpointerdown=e=>{
  if(!run)return
- e.preventDefault();touch.setPointerCapture(e.pointerId)
+ e.preventDefault();touch.setPointerCapture(e.pointerId);sound.wake()
  const [x,y]=local(e);points.set(e.pointerId,[x,y])
  if(points.size>1){mode='pinch';f.grab=f.fresh=false;pinchDist=max(1,distance());pinchZoom=zoom;hideRing();return}
  pointer=e.pointerId
@@ -336,6 +365,8 @@ touch.onpointerdown=e=>{
   if(f.tool===4){headX=turnX;headY=turnY;shake=-1}
   if(f.tool===7){pin();f.grab=f.fresh=false}
   if(f.tool===1||f.tool===5||f.tool===6||f.tool>=8)salon?.checkpoint()
+  if(f.tool===5)sound.pump()
+  if(f.tool===0)sound.grabHair()
   if(f.tool===8){cutFrom=[f.mouse[0]-9,f.mouse[1]];snip([f.mouse[0]+9,f.mouse[1]]);cutFrom=[f.mouse[0],f.mouse[1]]}
   if(f.tool===9&&salon?.dye(positions(),f,.03,dyeColour()))updateStyle()
   if(f.tool===5&&salon?.paint(positions(),f,.045,settings))updateStyle()
@@ -349,7 +380,7 @@ touch.onpointermove=e=>{
  if(points.has(e.pointerId))points.set(e.pointerId,[x,y])
  if(mode==='pinch'){if(points.size===2)setZoom(pinchZoom*distance()/pinchDist);return}
  if(pointer!==null&&pointer!==e.pointerId)return
- const dx=x-lastX,dy=y-lastY;lastX=x;lastY=y
+ const dx=x-lastX,dy=y-lastY;lastX=x;lastY=y;moved+=hypot(dx,dy)/scale
  if(mode==='orbit'){yaw-=dx*.008;pitch=sat(pitch+dy*.005,-.51,.64);dirty=true;return}
  if(mode==='pan'){pan=sat(pan-dy/scale,-155,val('length')*8);framing();dirty=true;return}
  if(f.tool===3)return
@@ -389,6 +420,7 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyZ'&&!f.grab)undoStroke()
  if(e.code==='KeyR'){reset();writeLook()}
  if(e.code==='KeyF')toggleFocus()
+ if(e.code==='KeyM'){setSound(!sound.on);sound.wake();sound.tap()}
  if(e.code==='KeyP'&&f.tool===0&&f.grab)pin()
  if(/^[0-9]$/.test(e.key))choose((+e.key+9)%10)
  if(e.code==='BracketLeft'||e.code==='BracketRight'){
@@ -444,6 +476,8 @@ function tick(now:number){
    wetFrame=mix(wetFrame,salon.wetness,paused?1:1-Math.exp(-dt*5))
    framing();dirty=true
   }
+  pace=mix(pace,moved/dt/120,1-Math.exp(-dt*16));moved=0
+  sound.update({tool:f.tool,grab:f.grab&&!paused,speed:pace,power:settings.power,heat:settings.heat,pan:f.mouse[0]<4000?f.mouse[0]/260:0,wet:salon?.wetness??0},dt)
   if(auto&&!guide.open){yaw+=dt*.32;dirty=true}
   if(aim!==null){const d=aim-yaw;yaw+=d*(1-Math.exp(-dt*9));if(abs(d)<.003){yaw=aim;aim=null}dirty=true}
   Object.assign(f,camera(yaw,pitch))
@@ -469,7 +503,7 @@ function tick(now:number){
     const k=manual?345:99,c=manual?32:14
     vx+=((headX-turnX)*k-c*vx)/120;vy+=((headY-turnY)*k-c*vy)/120
     turnX+=vx/120;turnY+=vy/120
-    f.spin=nod+life.pose.sway+turnX;f.tilt=turnY
+    f.spin=nod+life.pose.sway+life.pose.turn+turnX;f.tilt=turnY+life.pose.nod
     // The skirt picks first; while it is held the hair is not grabbed.
     skirt.step(f)
     const grab=f.grab;if(skirt.held>=0)f.grab=false

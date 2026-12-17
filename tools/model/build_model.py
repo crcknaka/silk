@@ -26,13 +26,16 @@ MACROS = dict(gender=0.0, age=0.48, muscle=0.5, weight=0.45, height=0.55, propor
               cupsize=0.6, firmness=0.6, african=0.14, asian=0.12, caucasian=0.74)
 SKIN, SUIT, EYES, BROWS, LASHES = 'young_caucasian_female2', 'female_elegantsuit01', 'low-poly', 'eyebrow004', 'eyelashes02'
 # Skin and lip colour; iris: two textures, their mix and the saturation kept.
-TONE, LIPS = (.95, .86, .78), (.62, .325, .295)
+TONE, LIPS = (.95, .86, .78), (.60, .35, .31)
+# Lips slightly parted and pressed together, for small idle movements of the mouth.
+PART, PURSE = 'caucasian/mouth-parling', 'caucasian/mouth-compression'
 IRIS = ('eyes/materials/grey_eye.png', 'eyes/materials/lightblue_eye.png', .42, .5)
 FACE={
  "head/head-oval":.5,"head/head-scale-horiz-decr":.5,"head/head-fat-decr":.1,
  "eyes/*-eye-scale-incr":.4,"eyes/*-eye-corner2-up":.5,"eyes/*-eye-bag-decr":.6,"eyes/*-eye-trans-in":.3,
  "nose/nose-scale-horiz-decr":.3,"nose/nose-point-width-decr":.45,"nose/nose-flaring-decr":.3,"nose/nose-hump-decr":.3,
- "mouth/mouth-cupidsbow-incr":.6,"mouth/mouth-scale-vert-decr":.4,"mouth/mouth-lowerlip-width-incr":.4,
+ "mouth/mouth-cupidsbow-incr":.45,"mouth/mouth-scale-vert-decr":.4,"mouth/mouth-lowerlip-width-incr":.3,
+ "mouth/mouth-upperlip-volume-decr":.5,"mouth/mouth-lowerlip-volume-decr":.6,"mouth/mouth-lowerlip-height-decr":.35,
  "mouth/mouth-scale-horiz-incr":.1,"mouth/mouth-angles-up":.25,
  "chin/chin-width-decr":.3,"chin/chin-bones-decr":.45,
  "cheek/*-cheek-bones-incr":.25,
@@ -55,10 +58,13 @@ def build():
     for k, v in FACE.items():
         for side in ('lr' if '*' in k else ' '):
             if v: TargetService.load_target(h, os.path.join(targets, k.replace('*', side) + '.target.gz'), weight=v)
-    global SMILE_KEY
-    before = {b.name for b in h.data.shape_keys.key_blocks}
-    TargetService.load_target(h, os.path.join(targets, 'expression/units/asian/mouth-corner-puller.target.gz'), weight=0.0)
-    SMILE_KEY = [b.name for b in h.data.shape_keys.key_blocks if b.name not in before][0]
+    # Expressions that the scene animates: loaded with no weight, exported as morphs.
+    global KEYS
+    KEYS = {}
+    for key_, name_ in (('smile', 'asian/mouth-corner-puller'), ('part', PART), ('purse', PURSE)):
+        before = {b.name for b in h.data.shape_keys.key_blocks}
+        TargetService.load_target(h, os.path.join(targets, 'expression/units/' + name_ + '.target.gz'), weight=0.0)
+        KEYS[key_] = [b.name for b in h.data.shape_keys.key_blocks if b.name not in before][0]
     HumanService.set_character_skin(asset('skins', SKIN + '.mhmat'), h, skin_type='MAKESKIN')
     # The rig goes first so that eyes, cards and clothes are weighted to it.
     HumanService.add_builtin_rig(h, 'default')
@@ -139,7 +145,7 @@ for _ in range(2):
     pad_=np.pad(raw,8,mode='edge');raw=sum(pad_[dy:dy+512,dx:dx+512] for dy in range(0,17,4) for dx in range(0,17,4))/25
 skirt=raw>.7
 MAT={'skin':0,'head':0,'eyes':4,'brows':1,'lashes':1,'suit':3}
-P=[];N=[];UV=[];C=[];I=[];BL=[];SMD=[];BRD=[];base=0
+P=[];N=[];UV=[];C=[];I=[];BL=[];SMD=[];BRD=[];PTD=[];PUD=[];base=0
 # The head and neck are exported with one level of subdivision, the rest without.
 HEAD_Y=470
 kinds['head']=kinds['skin'];REGION['head']=REGION['skin']
@@ -172,8 +178,11 @@ def expression(moves):
     for name,m in saved.items(): rig.pose.bones[name].location=m
     bpy.context.view_layer.update()
     return out
-key=kinds['skin'].data.shape_keys.key_blocks[SMILE_KEY];key.value=.36
-SMILE={k:shape(k)[0] for k in kinds};key.value=0
+def morph(name,amount):
+    key=kinds['skin'].data.shape_keys.key_blocks[KEYS[name]];key.value=amount
+    out={k:shape(k)[0] for k in kinds};key.value=0
+    return out
+SMILE=morph('smile',.36);PARTED=morph('part',1);PURSED=morph('purse',1)
 BROW=expression({'oculi01':(.4,0,4.2),'oculi02':(0,0,2.6),'temporalis01':(0,0,.8)})
 # Blink: close the lids with the eyelid bones and keep the difference as a morph.
 for S in ('.L','.R'):
@@ -211,7 +220,7 @@ for k,o in kinds.items():
         if len(js)>1:
             m_=nr[js].sum(0);m_/=np.linalg.norm(m_)+1e-9;nr[js]=m_
     q=closed[vidx[order]]-p;BL.append(np.stack([-q[:,0],-q[:,2],q[:,1]],1)*1000)
-    for D_,E_ in ((SMD,SMILE),(BRD,BROW)):
+    for D_,E_ in ((SMD,SMILE),(BRD,BROW),(PTD,PARTED),(PUD,PURSED)):
         q=E_[k][vidx[order]]-p;D_.append(np.stack([-q[:,0],-q[:,2],q[:,1]],1)*1000)
     if k in ('skin','head'):
         # Skin stays at least 4 mm under the suit, including the collar and the hips.
@@ -275,20 +284,20 @@ for k,o in kinds.items():
     C.append(np.concatenate([np.clip(col*255,0,255),mat],1));I.append(tri[keep]+base);base+=n
     print("PART",k,n,len(tri[keep]),"Y",Y.min(),Y.max(),"X",X.min(),X.max(),"Z",Z.min(),Z.max())
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'paint.py')).read())
-P=np.concatenate(P);N=np.concatenate(N);UV=np.concatenate(UV);C=np.concatenate(C);BL=np.concatenate(BL);SMD=np.concatenate(SMD);BRD=np.concatenate(BRD);I=np.concatenate(I).astype(np.uint32)
+P=np.concatenate(P);N=np.concatenate(N);UV=np.concatenate(UV);C=np.concatenate(C);BL=np.concatenate(BL);SMD=np.concatenate(SMD);BRD=np.concatenate(BRD);PTD=np.concatenate(PTD);PUD=np.concatenate(PUD);I=np.concatenate(I).astype(np.uint32)
 # Drop vertices no triangle uses.
 used=np.zeros(len(P),bool);used[I.ravel()]=True;remap=np.cumsum(used)-1
-P,N,UV,C,BL,SMD,BRD=P[used],N[used],UV[used],C[used],BL[used],SMD[used],BRD[used];I=remap[I].astype(np.uint32)
+P,N,UV,C,BL,SMD,BRD,PTD,PUD=[a[used] for a in (P,N,UV,C,BL,SMD,BRD,PTD,PUD)];I=remap[I].astype(np.uint32)
 pad=lambda b:b+b'\0'*((-len(b))%4)
-blob=b'SILK'+struct.pack('<III',3,len(P),I.size)
+blob=b'SILK'+struct.pack('<III',4,len(P),I.size)
 blob+=pad(np.round(P*16).astype('<i2').tobytes())+pad(np.round(N*127).astype('i1').tobytes())
 blob+=pad(np.round(UV*65535).astype('<u2').tobytes())+pad(np.round(C).astype('u1').tobytes())+I.astype('<u4').tobytes()
 # Sparse blink morph: count, vertex indices, offsets in 1/16 mm.
 moving=np.nonzero(np.abs(BL).max(1)>.05)[0]
 blob+=struct.pack('<I',len(moving))+moving.astype('<u4').tobytes()+pad(np.round(BL[moving]*16).astype('<i2').tobytes())
 print('BLINK',len(moving),'max mm',np.abs(BL).max())
-# Version 3: smile and raised brows, same sparse layout.
-for name,D_ in (('SMILE',SMD),('BROW',BRD)):
+# Version 3: smile and raised brows, version 4: parted and pressed lips. Same sparse layout.
+for name,D_ in (('SMILE',SMD),('BROW',BRD),('PART',PTD),('PURSE',PUD)):
     moving=np.nonzero(np.abs(D_).max(1)>.05)[0]
     blob+=struct.pack('<I',len(moving))+moving.astype('<u4').tobytes()+pad(np.round(D_[moving]*16).astype('<i2').tobytes())
     print(name,len(moving),'max mm',np.abs(D_).max())

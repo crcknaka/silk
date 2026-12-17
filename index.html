@@ -20,6 +20,8 @@
 <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
 <symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/></symbol>
 <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6"/></symbol>
+<symbol id="soundOn" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12.5 18.5v-13L7.5 9.5ZM16 9a4.2 4.2 0 0 1 0 6M18.6 6.2a8.2 8.2 0 0 1 0 11.6"/></symbol>
+<symbol id="soundOff" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12.5 18.5v-13L7.5 9.5ZM16.5 9.5l5 5m0-5-5 5"/></symbol>
 <symbol id="camera" viewBox="0 0 24 24"><path d="M8.1 6.5 9.5 4h5l1.4 2.5H20a2 2 0 0 1 2 2v9.2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2z"/><circle cx="12" cy="12.8" r="4"/></symbol>
 <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.3 12 13.7M12 17v.05"/></symbol>
 <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -54,6 +56,7 @@
   <section class="actions">
    <button id="info" class="round" aria-label="Как управлять" title="Как управлять"><svg class="icon"><use href="#help"/></svg></button>
    <button id="focus" class="round" aria-pressed="false" aria-label="Скрыть панель" title="Скрыть панель (F)"><svg class="icon"><use href="#expand"/></svg></button>
+   <button id="sound" class="round" aria-pressed="true" aria-label="Выключить звук (M)" title="Выключить звук (M)"><svg class="icon"><use href="#soundOn"/></svg></button>
    <button id="share" class="round" aria-label="Скопировать ссылку на образ" title="Скопировать ссылку на образ"><svg class="icon"><use href="#link"/></svg></button>
    <button id="photo" aria-label="Сохранить фото" title="Сохранить причёску в PNG"><svg class="icon"><use href="#camera"/></svg><span>Снимок</span></button>
   </section>
@@ -166,7 +169,7 @@
  <div><svg class="icon"><use href="#scissorsIcon"/></svg><p><b>Ножницы</b>Проведите поперёк прядей. Режется слой, обращённый к камере. Z отменяет срез, «Вернуть длину» отращивает всё сразу. Чёлка выбирается в «Волосах».</p></div>
  <div><svg class="icon"><use href="#paintIcon"/></svg><p><b>Краска</b>Выберите цвет и ведите кистью по прядям. «На корни» и «На концы» красят всю голову с мягким переходом. Последний кружок смывает краску.</p></div>
  <p>Во вкладке «Студия» можно менять свет, качество и ракурс. «Взмах» поворачивает голову модели.</p>
- <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–9, 0 &nbsp; Инструменты &nbsp; · &nbsp; [ ] &nbsp; Размер кисти &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
+ <footer>Z &nbsp; Отменить штрих &nbsp; · &nbsp; P &nbsp; Закрепить прядь<br>1–9, 0 &nbsp; Инструменты &nbsp; · &nbsp; [ ] &nbsp; Размер кисти &nbsp; · &nbsp; Пробел &nbsp; Пауза<br>M &nbsp; Звук &nbsp; · &nbsp; F &nbsp; Скрыть панель &nbsp; · &nbsp; R &nbsp; Сбросить настройки</footer>
 </dialog>
 <script src="app.js"></script>
 </body></html>
