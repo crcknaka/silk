@@ -3,7 +3,7 @@ import type {Mesh} from './model'
 import type {Clip} from './salon'
 // Accessory geometry uses the same depth and transform as the portrait.
 // Fixed-size slots allow the body vertex buffer to be updated in place.
-const A=40,B=10,S=(A+1)*(B+1),slots=13
+const A=40,B=10,S=(A+1)*(B+1),slots=3+2*8
 const gold:V=[.90,.62,.32],trim:V=[.26,.105,.065],pearl:V=[.98,.93,.81]
 export class Jewels{
  start:number
@@ -20,7 +20,8 @@ export class Jewels{
   }
   mesh.indices=I
  }
- update(tie:number,clips:Clip[]){
+ // Falling clips come in the portrait's own space (see localPoint), at most three.
+ update(tie:number,clips:Clip[],falling:Pick<Clip,'centre'|'along'|'normal'>[]=[]){
   const M=this.mesh.vertices
   M.fill(0,this.start*10)
   function ring(id:number,c:V,U:V,V:V,normal:V,rx:number,ry:number,width:number,colour:V,start:number){
@@ -38,7 +39,7 @@ export class Jewels{
   if(tie===1||tie===2){
    for(let n=0;n<3;n++)ring(n,[0,tie===1?184:82,(tie===1?103:127)+6*(n-1)],[1,0,0],[0,1,0],[0,0,1],19,19,n===1?5.4:2.9,n===1?trim:gold,this.start)
   }
-  clips.forEach((v,i)=>{
+  ;[...clips,...falling.slice(0,3)].forEach((v,i)=>{
    const a=v.along,b=v.normal,u=unit(a[0],a[1],a[2]),n=unit(b[0],b[1],b[2])
    const y=unit(n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0])
    ring(3+2*i,v.centre,u,y,n,23,5.8,2.1,gold,this.start)

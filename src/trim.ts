@@ -3,18 +3,24 @@ import type {Groom} from './groom'
 // Ends cut off with the scissors: free chains that drop past the body. They are
 // drawn with the same fibres as the hair on the head.
 export const POOL=300
-export type Piece={points:Float32Array;tint:Uint8Array;shade:Float32Array;value:number}
+export type Carried={node:number;offset:V;along:V;normal:V}
+export type Piece={points:Float32Array;tint:Uint8Array;shade:Float32Array;value:number;clip?:Carried}
+// A clip in the air: its piece, the node it holds and its place relative to that node.
+export type Falling=Carried&{piece:number;age:number}
 export class Trim{
  pos=new Float32Array(POOL*N*3);old=new Float32Array(POOL*N*3);len=new Float32Array(POOL);age=new Float32Array(POOL);rate=new Float32Array(POOL)
  nodes=new Float32Array(POOL*N*8)
  tint=new Uint8Array(POOL*N*4);shade=new Float32Array(POOL*N);attrs=new Float32Array(POOL*4);cut=new Float32Array(POOL).fill(1)
- count=0;changed=false
- clear(){this.count=0}
+ count=0;changed=false;clips:Falling[]=[]
+ clear(){this.count=0;this.clips=[]}
  add(list:Piece[],guides:number){
-  // Not every end needs to fall: keep an even sample that fits the pool.
+  // Not every end needs to fall: keep an even sample that fits the pool. Ends that
+  // carry a clip always fall.
   const limit=min(POOL,guides),stride=max(guides>500?3:1,list.length/max(1,limit-this.count))
-  for(let q=0;q<list.length&&this.count<limit;q+=stride){
-   const {points,tint,shade,value}=list[q|0],i=this.count++,m=points.length/3
+  const order=[...list.filter(p=>p.clip),...list.filter((p,q)=>!p.clip&&Math.floor(q/stride)!==Math.floor((q-1)/stride))]
+  for(let q=0;q<order.length&&this.count<limit;q++){
+   const {points,tint,shade,value,clip}=order[q],i=this.count++,m=points.length/3
+   if(clip)this.clips.push({...clip,node:Math.round(clip.node*(N-1)/max(1,m-1)),piece:i,age:0})
    let total=0
    for(let j=1;j<m;j++)total+=hypot(points[j*3]-points[j*3-3],points[j*3+1]-points[j*3-2],points[j*3+2]-points[j*3-1])
    const mx=points[0],mz=points[2]-20,r=(hypot(mx,mz)||1)/(.5+.9*Math.random())
@@ -57,10 +63,21 @@ export class Trim{
  // The last piece takes the free slot.
  drop(i:number){
   const n=--this.count;this.changed=true
+  this.clips=this.clips.filter(c=>c.piece!==i)
+  for(const c of this.clips)if(c.piece===n)c.piece=i
   if(i===n)return
   for(const a of [this.pos,this.old])a.copyWithin(i*N*3,n*N*3,(n+1)*N*3)
   this.tint.copyWithin(i*N*4,n*N*4,(n+1)*N*4);this.shade.copyWithin(i*N,n*N,(n+1)*N)
   this.attrs.copyWithin(i*4,n*4,n*4+4);this.len[i]=this.len[n];this.age[i]=this.age[n];this.rate[i]=this.rate[n]
+ }
+ // Clips in the air, in world space: they follow their node and turn a little as they fall.
+ carried(){
+  return this.clips.map(c=>{
+   c.age++
+   const k=(c.piece*N+c.node)*3,a=c.age*.035,co=Math.cos(a),si=Math.sin(a)
+   const turn=(v:V):V=>[v[0]*co-v[1]*si,v[0]*si+v[1]*co,v[2]]
+   return {centre:[this.pos[k]+c.offset[0],this.pos[k+1]+c.offset[1],this.pos[k+2]+c.offset[2]] as V,along:turn(c.along),normal:turn(c.normal)}
+  })
  }
  // Same layout as the lit guide nodes: position and wetness, screen tangent and light.
  light(R:V,U:V,view:V,sun:V){

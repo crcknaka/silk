@@ -3,7 +3,7 @@
 import vm from 'node:vm'
 import fs from 'node:fs'
 import {strict as assert} from 'node:assert'
-const html=fs.readFileSync(new URL('Silk-3.8.html',import.meta.url),'utf8')
+const html=fs.readFileSync(new URL('Silk-3.9.html',import.meta.url),'utf8')
 const source=html.match(/<script>([\s\S]*?)<\/script>/)[1]
 assert(html.includes('id="touch"'))
 assert(!html.includes('<script src='))
@@ -81,11 +81,12 @@ for(const [mode,fromSite] of [['Canvas',false],['WebGL 2',false],['WebGPU',false
   }
   if(m[0].includes('type="range"')){el.defaultValue=el.value;ranges.push(el);nodes['output[for="'+m[1]+'"]']=new Element()}
  }
- for(let i=0;i<10;i++)tools.push(new Element())
+ for(let i=0;i<11;i++)tools.push(new Element())
  nodes['#tip span']=new Element()
  nodes['#loading p']=new Element()
  nodes['#angles'].children=[new Element(),new Element(),new Element()]
  nodes['#ties'].children=Array.from({length:5},()=>new Element())
+ nodes['#irons'].children=[new Element(),new Element()]
  nodes.nav=new Element();nodes.nav.children=[nodes['#locksTab'],nodes['#styleTab'],nodes['#lightTab']]
  const doc={
   querySelector(sel){assert(nodes[sel],sel);return nodes[sel]},
@@ -101,7 +102,7 @@ for(const [mode,fromSite] of [['Canvas',false],['WebGL 2',false],['WebGPU',false
   requestAnimationFrame:fn=>{raf=fn},URL,Blob,fetch,Response,setTimeout(){},clearTimeout(){},
   console:{warn:(...a)=>errors.push(a.map(String).join(' '))}
  })
- vm.runInContext(fromSite?site:source,ctx,{filename:fromSite?'app.js':'Silk-3.8.bundle.js'})
+ vm.runInContext(fromSite?site:source,ctx,{filename:fromSite?'app.js':'Silk-3.9.bundle.js'})
  for(let n=0;n<(fromSite?40:1);n++)await new Promise(resolve=>setImmediate(resolve))
  if(fromSite){
   assert.deepEqual(fetched.map(u=>u.split('?')[0]),['assets/girl.bin','assets/girl.webp','assets/fabric.webp'])
@@ -176,7 +177,10 @@ for(const [mode,fromSite] of [['Canvas',false],['WebGL 2',false],['WebGPU',false
  await stroke(8);assert(!nodes['#regrow'].disabled,'scissors cut');nodes['#regrow'].click();assert(nodes['#regrow'].disabled)
  await stroke(9);assert(!nodes['#washDye'].disabled,'brush paints');assert(!nodes['#dyeing'].hidden)
  nodes['#dyes'].children[6].click();nodes['#dyeRoots'].click();nodes['#dyeEnds'].click();await tick();nodes['#washDye'].click();assert(nodes['#washDye'].disabled)
- nodes['#undoStroke'].click();assert(!nodes['#washDye'].disabled);tools[0].click();await tick()
+ nodes['#undoStroke'].click();assert(!nodes['#washDye'].disabled)
+ // The iron curls, then straightens; the panel shows its modes.
+ await stroke(10);assert(!nodes['#ironing'].hidden);nodes['#irons'].children[1].click();await tick();await stroke(10)
+ tools[0].click();await tick();assert(nodes['#ironing'].hidden)
  for(const id of ['unstyle','clearPins','dry'])nodes['#'+id].click()
  assert.equal(nodes['#wetValue'].textContent,'0%')
  for(const i of ranges){i.value=i.max;i.oninput();await tick()}

@@ -345,6 +345,44 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
  for(let i=0;i<g.count;i++){assert.equal(g.tint[(i*N+3)*4+3],0);assert(g.tint[(i*N+63)*4+3]>200)}
  salon.tone(null,null);assert(!salon.dyed)
  console.log('Fringe, scissors and dye:',cut,'guides cut,',ends.length,'ends,',full,'nodes dyed')
+ // A clip below the cut falls with the ends it held; undo brings it back.
+ {
+  const h=make({}),art=new Salon(h),q={...frame(),...camera(0,0)}
+  Object.assign(q,{mouse:[20,470,0]})
+  assert.match(art.pin(h.rest,q),/закреплена/);assert.equal(art.clips.length,1)
+  const below=art.clips[0].indices.length;art.checkpoint()
+  const ends=[];let dropped=0
+  for(let x=-200;x<200;x+=20){ends.push(...art.snip(h.rest,q,[x,400],[x+20,400]));dropped+=art.dropped}
+  assert.equal(art.clips.length,0,'the clip lets go');assert.equal(dropped,1)
+  assert(h.pins.every(v=>v===0),'no pin is left in the air')
+  const carrier=ends.filter(e=>e.clip);assert.equal(carrier.length,1)
+  const air=new Trim();air.add(ends,h.count);assert.equal(air.clips.length,1)
+  const start=air.carried()[0].centre[1];for(let n=0;n<80;n++)air.step(body)
+  assert(air.carried()[0].centre[1]>start+20,'the clip falls');for(let n=0;n<700;n++)air.step(body)
+  assert.equal(air.clips.length,0,'and leaves with its end')
+  assert(art.undo());assert.equal(art.clips.length,1);assert(h.pins.some(v=>v>0))
+  console.log('Clip falls with the cut ends:',below,'strands held')
+ }
+ // The curling iron winds a lock and shortens it, the flat iron smooths it; segment
+ // lengths of the rest shape never change, so the solver can hold it.
+ {
+  const h=make({curl:.5}),art=new Salon(h),q={...frame(),...camera(0,0),radius:30,mouse:[0,420,0]}
+  const span=(a,i)=>Math.hypot(a[i*256+252]-a[i*256+64],a[i*256+253]-a[i*256+65],a[i*256+254]-a[i*256+66])
+  const wiggle=(a,i)=>{let w=0;for(let j=24;j<60;j++){if(art.twist[i*N+j]>-.5)continue;const k=i*256+4*j;w+=Math.abs(a[k-4]+a[k+4]-2*a[k])+Math.abs(a[k-2]+a[k+6]-2*a[k+2])}return w}
+  const before=h.rest.slice();art.checkpoint()
+  for(let n=0;n<60;n++)art.iron(h.rest.slice(),q,1/60,1)
+  const hot=[...Array(h.count).keys()].filter(i=>art.ironed[i]);assert(hot.length>8,'ironed '+hot.length)
+  for(const i of hot){
+   for(let j=17;j<N;j++){const k=i*256+4*j;assert(Math.abs(Math.hypot(h.rest[k]-h.rest[k-4],h.rest[k+1]-h.rest[k-3],h.rest[k+2]-h.rest[k-2])-h.rest[k+3])<.01,'length kept')}
+  }
+  const shorter=hot.filter(i=>span(h.rest,i)<span(before,i)-15).length;assert(shorter>hot.length*.5,'curls shorten '+shorter)
+  art.undo();assert(!art.curled);assert(h.rest.every((v,k)=>Math.abs(v-before[k])<1e-3))
+  // A stroke down the lock, as with a real flat iron.
+  for(let n=0;n<3;n++)for(let y=330;y<700;y+=6){q.mouse=[0,y,0];art.iron(h.rest.slice(),q,1/60,-1)}
+  const flat=[...Array(h.count).keys()].filter(i=>wiggle(before,i)>1),smooth=flat.filter(i=>wiggle(h.rest,i)<wiggle(before,i)*.7).length;assert(flat.length>8&&smooth>flat.length*.6,'flat iron smooths '+smooth+' of '+flat.length)
+  art.unstyle();assert(!art.curled)
+  console.log('Iron:',hot.length,'guides curled,',shorter,'shorter,',smooth,'smoothed')
+ }
  // The share link carries the haircut and the dye, from any density to any other.
  {
   const {capture,encode,decode,restore}=lib.exports

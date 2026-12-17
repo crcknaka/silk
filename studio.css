@@ -234,7 +234,7 @@ nav button[aria-pressed=true]{color:var(--gold)}
 #tip{margin-bottom:11px}
 @media(min-width:761px) and (max-width:970px){
  .dock button[data-tool]{width:calc((var(--stageW) - 100px) / 8);min-width:42px;font-size:0;gap:0;height:44px}
- .dock{width:calc(100vw - var(--panel) - 22px);max-width:560px}
+ .dock{width:calc(100vw - var(--panel) - 2*var(--pad) - 16px);max-width:560px}
  .dock button[data-tool]{flex:1}
  .dock i{margin:0 2px}
  #styling .action button,#ties button{font-size:.78rem}

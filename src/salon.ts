@@ -19,23 +19,31 @@ export function worldPoint(p:V,f:Frame):V{
 // comb displacement and saturation. Wetting never changes segment lengths.
 export class Salon{
  // Bounded stroke history. Dynamic velocities continue to settle after undo.
- history:{memory:Float32Array,wet:Float32Array,cut:Float32Array,tint:Uint8Array}[]=[]
+ history:{memory:Float32Array,wet:Float32Array,cut:Float32Array,tint:Uint8Array,pins:Float32Array,clips:Clip[],twist:Float32Array}[]=[]
  checkpoint(){
   if(this.history.length>=6)this.history.shift()
-  this.history.push({memory:this.memory.slice(),wet:this.g.wet.slice(),cut:this.g.cut.slice(),tint:this.g.tint.slice()})
+  this.history.push({memory:this.memory.slice(),wet:this.g.wet.slice(),cut:this.g.cut.slice(),tint:this.g.tint.slice(),pins:this.g.pins.slice(),clips:this.clips.slice(),twist:this.twist.slice()})
  }
  undo(){
   const item=this.history.pop()
   if(!item)return false
-  this.memory.set(item.memory);this.g.wet.set(item.wet);this.g.cut.set(item.cut);this.g.tint.set(item.tint);this.elapsed=0;this.sync()
+  this.memory.set(item.memory);this.g.wet.set(item.wet);this.g.cut.set(item.cut);this.g.tint.set(item.tint)
+  this.g.pins.set(item.pins);this.clips=item.clips;this.twist.set(item.twist)
+  for(let i=0;i<this.g.count;i++)this.ironed[i]=this.twist.subarray(i*N,(i+1)*N).some(v=>v!==0)?1:0
+  this.elapsed=0;this.sync()
   return true
  }
+ // Clips that lost their hold in the last cut: they fall with the ends.
+ dropped=0
  base:Float32Array;memory:Float32Array;damp:Float32Array
+ // Curling iron and flat iron, per node: toward 1 a ringlet, toward -1 a straight lock.
+ twist:Float32Array;ironed:Uint8Array
  clips:Clip[]=[];wetness=0;elapsed=0
  constructor(public g:Groom){
   this.base=g.rest.slice()
   this.memory=new Float32Array(g.rest.length)
   this.damp=new Float32Array(g.rest.length)
+  this.twist=new Float32Array(g.count*N);this.ironed=new Uint8Array(g.count)
   const R=this.base
   // Bundle targets share the centre of their lock, retaining some natural wave.
   const mean=new Float32Array(72*N*4)
@@ -67,6 +75,58 @@ export class Salon{
    for(let c=k;c<k+3;c++)rest[c]=this.base[c]+this.memory[c]*(1-.42*m)+m*this.damp[c]
   }
   this.wetness=sum/wet.length
+  for(let i=0;i<this.g.count;i++)if(this.ironed[i])this.shape(i)
+ }
+ // An ironed guide is rebuilt from the scalp down with its own segment lengths, so the
+ // solver finds a rest shape it can keep: a flat iron follows the smoothed direction of
+ // the lock, a curling iron winds it around that direction. Water loosens the curls.
+ private shape(i:number){
+  const {rest,wet}=this.g,T=this.twist,o=i*N*4,B=rest.slice(o,o+N*4)
+  const at=(j:number)=>4*sat(j,15,N-1)
+  // The strands of one lock wind together, as around a real barrel.
+  let x=B[60],y=B[61],z=B[62],phase=(i%72)*2.399
+  const R=15,A=1.12,sa=sin(A),ca=cos(A)
+  for(let j=16;j<N;j++){
+   const k=o+4*j,h=4*j,L=B[h+3],q=i*N+j
+   let bx=B[h]-B[h-4],by=B[h+1]-B[h-3],bz=B[h+2]-B[h-2]
+   const bl=hypot(bx,by,bz)||1;bx/=bl;by/=bl;bz/=bl
+   const a=at(j-8),b=at(j+8)
+   let sx=B[b]-B[a],sy=B[b+1]-B[a+1],sz=B[b+2]-B[a+2]
+   const sl=hypot(sx,sy,sz)||1;sx/=sl;sy/=sl;sz/=sl
+   const flat=max(0,-T[q]),curl=max(0,T[q])*(1-.55*wet[q])
+   let dx=mix(bx,sx,flat),dy=mix(by,sy,flat),dz=mix(bz,sz,flat)
+   if(curl>0){
+    phase+=curl*L*sa/R
+    // Two directions across the lock: one horizontal, one completing the frame.
+    let px=sz,pz=-sx;const pl=hypot(px,pz)||1;px/=pl;pz/=pl
+    const qx=sy*pz,qy=sz*px-sx*pz,qz=-sy*px
+    const c=cos(phase),s=sin(phase)
+    dx=mix(dx,sx*ca+(px*c+qx*s)*sa,curl);dy=mix(dy,sy*ca+qy*s*sa,curl);dz=mix(dz,sz*ca+(pz*c+qz*s)*sa,curl)
+   }
+   const dl=hypot(dx,dy,dz)||1
+   x+=dx/dl*L;y+=dy/dl*L;z+=dz/dl*L
+   rest[k]=x;rest[k+1]=y;rest[k+2]=z
+  }
+ }
+ // The hot iron along the hair. mode 1 curls, -1 straightens. Only the layer that faces
+ // the camera is reached, as with the brush.
+ iron(p:Float32Array,f:Frame,dt:number,mode:number){
+  const {mouse:M,right:R,down:U,view:V,radius}=f,g=this.g
+  let depth=-1e5
+  const seen:[number,number,number][]=[]
+  for(let k=0,i=0;k<p.length;k+=4,i++){
+   const j=i%N;if(j<18||g.tie>2&&!(g.attrs[4*(i/N|0)]>1.5))continue
+   const x=p[k],y=p[k+1],z=p[k+2],dx=x*R[0]+z*R[2]-M[0],dy=x*U[0]+y*U[1]+z*U[2]-M[1],d=(dx*dx+dy*dy)/(radius*radius)
+   if(d>1||j/(N-1)>g.cut[i/N|0])continue
+   if(this.hidden(x,y,z,V))continue
+   const q=x*V[0]+y*V[1]+z*V[2];seen.push([i,d,q]);depth=max(depth,q)
+  }
+  for(const [i,d,q] of seen){
+   const k=dt*9*(1-d)*ease(60,14,depth-q)
+   this.twist[i]+=(mode-this.twist[i])*min(1,k);this.ironed[i/N|0]=1
+  }
+  if(seen.length)this.sync()
+  return seen.length>0
  }
  // Lengths from the root to every node, for a haircut that outlives a new shape.
  private reach(i:number,cut:number){
@@ -124,7 +184,7 @@ export class Salon{
     px=x;py=y
    }
   }
-  const out:Piece[]=[]
+  const out:Piece[]=[],piece=new Map<number,Piece>()
   for(const [i,t,depth] of hits){
    if(depth<nearest-95)continue
    const from=t*(N-1),to=g.cut[i]*(N-1),first=Math.ceil(from),n=Math.floor(to)-first+2
@@ -136,7 +196,28 @@ export class Salon{
     for(let c=0;c<3;c++)points[m*3+c]=mix(p[k+c],p[k+4+c],u)
     tint.set(g.tint.subarray(k,k+4),m*4);shade[m]=g.shade[i*N+j]
    }
-   out.push({points,tint,shade,value:g.attrs[4*i+1]})
+   const p_={points,tint,shade,value:g.attrs[4*i+1]};out.push(p_);piece.set(i,p_)
+  }
+  // A clip holds a node of every strand it gathered. Once most of those nodes are cut
+  // off, it lets go of the rest and falls with one of the ends.
+  this.dropped=0
+  for(let c=this.clips.length-1;c>=0;c--){
+   const clip=this.clips[c];let held=0,carrier:Piece|undefined,node=0,lost=0
+   for(const i of clip.indices){
+    const j=g.pins[4*i];if(!j)continue
+    if(g.cut[i]*(N-1)>=j){held++;continue}
+    lost++;g.pins.fill(0,4*i,4*i+4)
+    const p_=piece.get(i)
+    if(p_&&!carrier){carrier=p_;node=j-Math.ceil(g.cut[i]*(N-1))+1}
+   }
+   if(!lost||held>lost*.5)continue
+   for(const i of clip.indices)g.pins.fill(0,4*i,4*i+4)
+   this.clips.splice(c,1);this.dropped++
+   if(carrier){
+    const m=carrier.points.length/3,at=Math.min(m-1,Math.max(0,node)),P:V=[carrier.points[at*3],carrier.points[at*3+1],carrier.points[at*3+2]]
+    const centre=worldPoint(clip.centre,f),dir=(v:V):V=>{const b=worldPoint([clip.centre[0]+v[0],clip.centre[1]+v[1],clip.centre[2]+v[2]],f);return [b[0]-centre[0],b[1]-centre[1],b[2]-centre[2]]}
+    carrier.clip={node:at,offset:[centre[0]-P[0],centre[1]-P[1],centre[2]-P[2]],along:dir(clip.along),normal:dir(clip.normal)}
+   }
   }
   return out
  }
@@ -175,6 +256,7 @@ export class Salon{
   for(const [i,d,q] of seen)this.lay(i,colour,1-exp(-dt*11*(1-d)*ease(60,14,depth-q)))
   return seen.length>0
  }
+ get curled(){return this.ironed.some(v=>v>0)}
  transfer(prev:Salon,keepShape:boolean){
   for(let i=0;i<this.g.count;i++){
    const source=i%prev.g.count,old=prev.g.cut[source],same=(prev.g.attrs[4*source]>1.5)===(this.g.attrs[4*i]>1.5)
@@ -184,7 +266,10 @@ export class Salon{
   for(let i=0;i<this.g.count;i++){
    const source=i%prev.g.count
    this.g.wet.set(prev.g.wet.subarray(source*N,(source+1)*N),i*N)
-   if(keepShape)this.memory.set(prev.memory.subarray(source*N*4,(source+1)*N*4),i*N*4)
+   if(keepShape){
+    this.memory.set(prev.memory.subarray(source*N*4,(source+1)*N*4),i*N*4)
+    this.twist.set(prev.twist.subarray(source*N,(source+1)*N),i*N);this.ironed[i]=prev.ironed[source]
+   }
   }
   if(keepShape)for(const clip of prev.clips){
    const indices:number[]=[]
@@ -198,7 +283,7 @@ export class Salon{
   this.sync()
  }
  soak(wet:number){this.elapsed=0;this.g.wet.fill(wet);this.sync()}
- unstyle(){this.memory.fill(0);this.sync()}
+ unstyle(){this.memory.fill(0);this.twist.fill(0);this.ironed.fill(0);this.sync()}
  clear(){this.clips=[];this.g.pins.fill(0)}
  detach(index:number){
   const [clip]=this.clips.splice(index,1)

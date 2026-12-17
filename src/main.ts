@@ -3,7 +3,7 @@ import {groom} from './groom'
 import {frame,Frame} from './physics'
 import {portrait,textures,eyeball} from './model'
 import {Life,Skirt,blouseHem} from './life'
-import {Salon,defaults} from './salon'
+import {Salon,defaults,localPoint} from './salon'
 import {Jewels} from './jewels'
 import {Trim} from './trim'
 import {Sound} from './sound'
@@ -35,7 +35,7 @@ function val(id:string){
 const mesh=portrait(),skirt=new Skirt(mesh),f=frame(),hem=blouseHem(mesh),eye=eyeball(mesh)
 const skull=scalpFit(mesh),shell=bodyShell(mesh),jewels=new Jewels(mesh),settings={...defaults}
 const trim=new Trim(),sound=new Sound()
-let salon:Salon|undefined,tie=0,bang=0,dye=4,cutFrom=[0,0],shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
+let salon:Salon|undefined,tie=0,bang=0,dye=4,ironMode=1,cutFrom=[0,0],shapeKey='',headX=0,headY=0,turnX=0,turnY=0,vx=0,vy=0
 let life=new Life(hem)
 let engine:SilkGPU|SilkGL|SilkCPU
 let canvas=$<HTMLCanvasElement>('#hair')
@@ -51,7 +51,7 @@ const cuts=[{name:'Гладкие',cm:62,curl:4,vol:45,layers:.12},{name:'Вол
 const instructions=['Потяните прядь и отпустите','Ведите по волосам от корней к концам','Зажмите и ведите в сторону потока','Потяните, чтобы повернуть камеру',
  'Ведите в сторону или вверх и отпустите','Зажмите, чтобы намочить прядь',
  'Ведите в сторону потока, задержитесь для сушки','Нажмите на прядь или на заколку, чтобы снять её',
- 'Проведите поперёк прядей, чтобы отрезать концы','Ведите по волосам, чтобы нанести краску']
+ 'Проведите поперёк прядей, чтобы отрезать концы','Ведите по волосам, чтобы нанести краску','Ведите по пряди или задержитесь на ней']
 function wake(){sleep=0;dirty=true}
 function press(b:Element,on:boolean){b.setAttribute('aria-pressed',String(on))}
 function select(list:string,n:number){buttons(list).forEach((b,i)=>press(b,i===n))}
@@ -90,8 +90,7 @@ function updateStyle(accessories=false){
  engine.style(salon.g)
  button('#regrow').disabled=!salon.trimmed;button('#washDye').disabled=!salon.dyed
  if(accessories){
-  const v=jewels.update(tie,salon.clips)
-  if(!(engine instanceof SilkCPU))engine.jewels(v)
+  showJewels()
   const n=salon.clips.length
   $('#clipCount').textContent=n+' / 5'
   button('#undoPin').disabled=button('#clearPins').disabled=n===0
@@ -103,6 +102,19 @@ function updateStyle(accessories=false){
   $('#moisture').style.setProperty('--wet',percent+'%')
  }
  wake()
+}
+// Clips on the head and those falling with cut ends. The falling ones are moved into
+// the portrait's space, which the renderers turn with the head.
+let airborne=false
+function showJewels(){
+ if(!salon)return
+ const falling=trim.carried().map(c=>{
+  const centre=localPoint(c.centre,f),at=(v:V)=>{const b=localPoint([c.centre[0]+v[0],c.centre[1]+v[1],c.centre[2]+v[2]],f);return [b[0]-centre[0],b[1]-centre[1],b[2]-centre[2]] as V}
+  return {centre,along:at(c.along),normal:at(c.normal)}
+ })
+ airborne=falling.length>0
+ const v=jewels.update(tie,salon.clips,falling)
+ if(!(engine instanceof SilkCPU))engine.jewels(v)
 }
 function positions(){return engine instanceof SilkGPU?engine.sample:engine.sim.pos}
 function pin(){
@@ -141,7 +153,10 @@ function snip(to:number[]){
   if(ends.length)buzz(9)
   brush.classList.remove('snip');void brush.offsetWidth;brush.classList.add('snip')
  }
- if(ends.length){life.shock=min(1,life.shock+.25);trim.add(ends,salon.g.count);updateStyle();remember()}
+ if(ends.length){
+  life.shock=min(1,life.shock+.25);trim.add(ends,salon.g.count);updateStyle(salon.dropped>0);remember()
+  if(salon.dropped){sound.clip(true);note(salon.dropped>1?'Заколки упали вместе с прядями':'Заколка упала вместе с прядью')}
+ }
 }
 function initButtons(){
  const mk=(parent:string,txt:string,click:()=>void)=>{
@@ -162,6 +177,7 @@ function initButtons(){
  const wash=mk('#dyes','',()=>{setDye(dyes.length);choose(9)});wash.className='wash';wash.title='Смыть';wash.setAttribute('aria-label','Смыть краску кистью')
  setDye(dye)
  ;['Нет','Прямая','Шторка','Набок'].forEach((v,i)=>mk('#bangs',v,()=>{if(i!==bang)setBang(i)}))
+ buttons('#irons button').forEach((b,i)=>b.onclick=()=>{ironMode=i?-1:1;select('#irons button',i);$('#ironName').textContent=i?'Прямые пряди':'Локоны';choose(10)})
  $('#dyeRoots').onclick=()=>tint('roots');$('#dyeEnds').onclick=()=>tint('ends');$('#washDye').onclick=()=>tint(null)
  $('#regrow').onclick=()=>{salon?.checkpoint();salon?.regrow();updateStyle();remember();note('Волосы снова полной длины')}
  lights.forEach((v,i)=>mk('#presets',v[0],()=>applyLight(i)))
@@ -176,7 +192,7 @@ function initButtons(){
  $('#dry').onclick=()=>{salon?.checkpoint();salon?.soak(0);updateStyle()}
  $('#clearPins').onclick=()=>{salon?.clear();updateStyle(true)}
  $('#undoPin').onclick=()=>{salon?.detach(-1);updateStyle(true)}
- $('#unstyle').onclick=()=>{salon?.checkpoint();salon?.unstyle();updateStyle();note('Следы расчёски и фена убраны')}
+ $('#unstyle').onclick=()=>{salon?.checkpoint();salon?.unstyle();updateStyle();note('Следы расчёски, фена и плойки убраны')}
  for(const i of rangeList)i.oninput=()=>{
   label(i);remember()
   if(i.id==='length'&&salon?.trimmed){salon.regrow();remember()}
@@ -303,10 +319,10 @@ function pause(value:boolean){
 function orbit(on:boolean){auto=on;aim=null;press($('#turn'),on);dirty=true}
 function choose(i:number){
  release();f.tool=i
- icon(brush,['hand','comb','windIcon','orbit','headIcon','waterIcon','dryerIcon','pinIcon','scissorsIcon','paintIcon'][i])
+ icon(brush,['hand','comb','windIcon','orbit','headIcon','waterIcon','dryerIcon','pinIcon','scissorsIcon','paintIcon','ironIcon'][i])
  brush.dataset.mode=String(i)
- if(i>=8)tab(0);else if(i===1||i>=5)tab(1)
- $('#dyeing').hidden=i!==9
+ if(i===8||i===9)tab(0);else if(i===1||i>=5)tab(1)
+ $('#dyeing').hidden=i!==9;$('#ironing').hidden=i!==10
  if(small.matches&&run)note(instructions[i])
  touch.classList.toggle('tool',i!==0&&i!==3);touch.classList.toggle('orbit',i===3)
  select('[data-tool]',i);tip()
@@ -372,7 +388,7 @@ function release(){
 }
 function ring(x:number,y:number){
  if((!f.grab&&f.tool===0)||mode==='orbit'||mode==='pan'||f.tool===3){hideRing();return}
- const w=f.tool===0?22:f.tool===4||f.tool===7||f.tool===8?48:f.tool===9?max(24,f.radius*scale*2):sat(f.radius*scale*(f.tool===1?3.1:3.24),42,205)
+ const w=f.tool===0?22:f.tool===4||f.tool===7||f.tool===8?48:f.tool>=9?max(24,f.radius*scale*2):sat(f.radius*scale*(f.tool===1?3.1:3.24),42,205)
  if(f.tool===1&&hypot(f.motion[0],f.motion[1])>.1)brush.style.setProperty('--teeth',Math.atan2(f.motion[1],f.motion[0])-Math.PI/2+'rad')
  if(f.tool===6)brush.style.setProperty('--direction',Math.atan2(f.motion[1],f.motion[0])+'rad')
  Object.assign(brush.style,{display:'flex',left:x+'px',top:y+'px',width:w+'px',height:w+'px'})
@@ -383,7 +399,7 @@ function setMouse(x:number,y:number){
  f.mouse[1]=(y-height*.5)/scale+focusY*f.down[1]
  f.radius=brushSize()
 }
-function brushSize(){return f.tool===9?max(val('dab'),9/scale):max(val('radius'),16/scale)}
+function brushSize(){return f.tool===9?max(val('dab'),9/scale):f.tool===10?max(val('radius')*.6,9/scale):max(val('radius'),16/scale)}
 function distance(){const [a,b]=Array.from(points.values());return hypot(a[0]-b[0],a[1]-b[1])}
 function local(e:PointerEvent){const r=touch.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 // She follows the pointer over the whole window, the panel included. A finger is
@@ -416,6 +432,7 @@ touch.onpointerdown=e=>{
   if(f.tool===1||f.tool===5||f.tool===6||f.tool>=8)salon?.checkpoint()
   if(f.tool===5)sound.pump()
   if(f.tool===0)sound.grabHair()
+  if(f.tool===10)sound.clamp()
   if(f.tool===8){cutFrom=[f.mouse[0]-9,f.mouse[1]];snip([f.mouse[0]+9,f.mouse[1]]);cutFrom=[f.mouse[0],f.mouse[1]]}
   if(f.tool===9&&salon?.dye(positions(),f,.03,dyeColour())){updateStyle();remember()}
   if(f.tool===5&&salon?.paint(positions(),f,.045,settings))updateStyle()
@@ -472,6 +489,7 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyM'){setSound(!sound.on);sound.wake();sound.tap()}
  if(e.code==='KeyP'&&f.tool===0&&f.grab)pin()
  if(/^[0-9]$/.test(e.key))choose((+e.key+9)%10)
+ if(e.key==='-')choose(10)
  if(e.code==='BracketLeft'||e.code==='BracketRight'){
   const i=input(f.tool===9?'dab':'radius');i.value=String(+i.value+(e.code==='BracketLeft'?-4:4));label(i)
  }
@@ -488,7 +506,7 @@ function snapshot(){
   ctx.drawImage(canvas,-(canvas.width-copy.width)/2,0)
   copy.toBlob(b=>{
    if(!b){note('Не удалось создать снимок');return}
-   const link=document.createElement('a');link.download='Silk-3.8-'+cuts[style].name+'-'+val('length')+'.png'
+   const link=document.createElement('a');link.download='Silk-3.9-'+cuts[style].name+'-'+val('length')+'.png'
    link.href=URL.createObjectURL(b);document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000);note('Снимок готов')
   })
@@ -538,6 +556,7 @@ function tick(now:number){
    if(engine instanceof SilkGPU&&(f.tool===1||f.tool>=5||f.grab&&f.tool===0))engine.capture(now)
    if(salon?.paint(positions(),f,dt,settings))updateStyle()
    if(f.grab&&f.tool===9&&salon?.dye(positions(),f,dt,dyeColour())){updateStyle();remember()}
+   if(f.grab&&f.tool===10&&salon?.iron(positions(),f,dt,ironMode))updateStyle()
    sleep+=dt;acc+=dt
    while(acc>=1/120){
     acc-=1/120;f.time+=1/120
@@ -558,6 +577,7 @@ function tick(now:number){
     const grab=f.grab;if(skirt.held>=0)f.grab=false
     engine.step(uniforms(),f);f.grab=grab
     if(trim.count)trim.step(shell)
+    if(trim.clips.length||airborne)showJewels()
     if(!f.grab||(f.tool!==2&&f.tool!==6)){f.motion[0]*=.39;f.motion[1]*=.39}
     f.fresh=false;dirty=true
    }

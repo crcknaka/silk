@@ -40,7 +40,7 @@ export class Sound{
   this.room=ctx.createGain();this.room.gain.value=.5;this.room.connect(verb).connect(this.out)
   this.loop('spray','highpass',3400,.4);this.loop('mist','bandpass',6800,.6)
   this.loop('air','lowpass',900,.3);this.loop('rush','bandpass',2300,.7);this.loop('swish','bandpass',1900,.8)
-  this.loop('wind','bandpass',430,.9);this.loop('slick','bandpass',950,1.4)
+  this.loop('wind','bandpass',430,.9);this.loop('slick','bandpass',950,1.4);this.loop('steam','highpass',5200,.5)
   // The motor of the dryer: two detuned tones behind the air.
   const hum=ctx.createGain(),soft=ctx.createBiquadFilter();hum.gain.value=0;soft.type='lowpass';soft.frequency.value=520
   for(const f of [118,237.2]){const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(soft);o.start();this.motor.push(o)}
@@ -111,6 +111,11 @@ export class Sound{
  }
  grabHair(){const t=this.ready('grab',.12);if(t)for(let i=0;i<7;i++)this.grain(t+i*.011+rand(0,.008),.03,rand(1700,3600),.9,rand(.03,.075),.2)}
  release(speed:number){const t=this.ready('release',.15);if(t&&speed>2)this.grain(t,.24,520,.8,.03+.05*sat(speed/14),.3,1500,.07)}
+ // The iron closes on a lock: a light plastic clack.
+ clamp(){
+  const t=this.ready('clamp',.08);if(!t)return
+  this.grain(t,.008,1900,1.3,.3,.35);this.tone(t,.04,880,.05,.3,640);this.grain(t+.035,.01,2900,1.1,.22,.4)
+ }
  tap(){const t=this.ready('tap',.04);if(t){this.tone(t,.05,620,.05,.3,480);this.grain(t,.006,2400,1,.07,.3)}}
  drop(level=1){
   const t=this.ready('drop',0);if(!t)return
@@ -122,7 +127,7 @@ export class Sound{
   const live=this.on&&s.grab,v=sat(s.speed/9),now=c.currentTime
   if(live)this.used=now
   this.pan.pan.setTargetAtTime(sat(s.pan,-1,1)*.45,now,.05)
-  const spray=live&&s.tool===5,dry=live&&s.tool===6,comb=live&&s.tool===1,wind=live&&s.tool===2,dye=live&&s.tool===9,hold=live&&s.tool===0
+  const spray=live&&s.tool===5,dry=live&&s.tool===6,comb=live&&s.tool===1,wind=live&&s.tool===2,dye=live&&s.tool===9,hold=live&&s.tool===0,iron=live&&s.tool===10
   this.hiss=spray?max(0,this.hiss-dt*3.5):0
   const pulse=1+.16*sin(now*2*PI*5.3)+.1*sin(now*2*PI*8.1+1)
   this.set('spray',spray?(.058+.05*this.hiss)*pulse:0,spray?.025:.06,3400+900*v)
@@ -134,6 +139,9 @@ export class Sound{
   this.set('swish',comb?.042*v:hold?.022*v:0,.04,1500+1500*v)
   this.set('wind',wind?.20+.16*v:0,wind?.2:.35,330+420*v+90*sin(now*1.7))
   this.set('slick',dye?.05+.10*v:0,.05,800+700*v)
+  // Hot iron on the hair: a soft hiss, louder on wet hair, and small crackles.
+  this.set('steam',iron?(.018+.05*s.wet)*(1+.2*sin(now*2*PI*3.1)):0,iron?.08:.25,4800+1600*s.wet)
+  if(iron&&Math.random()<dt*(6+30*s.wet))this.grain(now,rand(.003,.008),rand(3000,7000),2,rand(.03,.09)*(.5+s.wet),.2)
   // Drops on wet hair while the sprayer works, and a few after it.
   if(spray)this.drip=min(1,this.drip+dt*1.5);else this.drip=max(0,this.drip-dt*.8)
   if(this.on&&this.drip>.02&&Math.random()<dt*(spray?15:9)*this.drip)this.drop(spray?1:.7)
