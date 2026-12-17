@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 const here=fileURLToPath(new URL('.',import.meta.url))
 const src=['base','model','groom','physics','light','software','life'].map(s=>'export * from "./src/'+s+'"').join('\n')
-const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',write:false,loader:{'.bin':'binary','.webp':'binary'}})
+const bundled=buildSync({stdin:{contents:src,resolveDir:here},bundle:true,format:'cjs',target:'es2022',write:false,loader:{'.bin':'binary','.webp':'binary'}})
 const lib={exports:{}}
 new Function('module',bundled.outputFiles[0].text)(lib)
 const {N,signature,groom,frame,Dynamics,camera,Lighting,fibers,ease,portrait,levels,draw,unit,Skirt,Life,COLS,ROWS,deform}=lib.exports
