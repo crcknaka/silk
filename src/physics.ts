@@ -7,6 +7,12 @@ export interface Frame {
  mouse:V; motion:V; tool:number; grab:boolean; fresh:boolean; radius:number
 }
 export const weave=[-504,-72,-14,-2,2,14,72,504]
+// Hair gives under load. Mass piled above, a tool pressing down and water all
+// pack a strand; the spring of its shape weakens, the clump packs tighter and the
+// strand sags, then it recovers over about two seconds. Compaction lives in the
+// unused w of every node. Mirrored by the squash constants of compute.wgsl.
+export const squash={weight:1.2,water:.3,hand:1,comb:.55,air:.25,dryer:.35,
+ attack:.18,release:.004,spring:.3,pack:.35,sag:.07,squeeze:.1}
 export const frame=():Frame=>({time:0,wind:0,stiffness:.51,spin:0,tilt:0,power:.7,
  right:[1,0,0],down:[0,1,0],view:[0,0,1],mouse:[5000,5000,0],motion:[0,0,0],tool:0,grab:false,fresh:false,radius:36})
 export const dim=[48,64,48]
@@ -74,6 +80,8 @@ export class Dynamics{
  constructor(g:Groom){
   this.groom=g;this.target=g.rest.slice();this.frozen=g.rest.slice();this.pos=g.rest.slice();this.prev=g.rest.slice()
   this.hit=new Float32Array(g.count*4);this.occupied=new Int32Array(g.count*N)
+  // pos and prev start as the rest shape, whose w is the segment length.
+  for(let k=3;k<this.pos.length;k+=4)this.pos[k]=this.prev[k]=0
  }
  pick(f:Frame){
   let nearest=-9999
@@ -109,6 +117,7 @@ export class Dynamics{
    grid[h]+=p[k]-o[k];grid[h+1]+=p[k+1]-o[k+1];grid[h+2]+=p[k+2]-o[k+2];grid[h+3]++
   }
   const scatter=9.36/count,sw=f.wind, time=f.time
+  const pile=squash.weight/count,damp=squash.water,spring=squash.spring,pack=squash.pack,sag=squash.sag,squeeze=squash.squeeze
   this.frozen.set(p)
   const {wet,pins,shell}=this.groom,F=this.frozen,T=this.target,first=tie?16:4
   const turn=sin(f.spin),cosT=cos(f.spin),tilt=sin(f.tilt),ct=cos(f.tilt)
@@ -139,17 +148,22 @@ export class Dynamics{
     const lock=ease(23,4,j)
     const rx=T[k],ry=T[k+1],rz=T[k+2]
     if(j<first){p[k]=o[k]=rx;p[k+1]=o[k+1]=ry;p[k+2]=o[k+2]=rz;continue}
-    const stiff=.00055+.013*compact+.0027*e+.052*anchor*anchor+.46*lock*lock+.0025*(1-t)**2
+    const give=p[k+3]
+    const stiff=(.00055+.013*compact+.0027*e+.052*anchor*anchor+.46*lock*lock+.0025*(1-t)**2)*(1-spring*give)
     const drag=.976-.053*compact-.014*e-.013*moist-.46*lock,density=max(1,grid[h+3])
     const friction=density>1?.082+.09*moist:0
     const flow=(gust+.16*sw*sin(time*4.5-y*.022+phase))*(fringe?.3*t:ease(121,406,y))*(1-.46*moist)
     let vx=(x-o[k])*(drag-friction)+friction*grid[h]/density+stiff*(rx-x)+flow*.86+.004*sin(phase+time*2.1)
-    let vy=(y-o[k+1])*(drag-friction)+friction*grid[h+1]/density+stiff*(ry-y)+(.072+.102*moist)*(1-.39*compact)-.22*abs(flow)
+    let vy=(y-o[k+1])*(drag-friction)+friction*grid[h+1]/density+stiff*(ry-y)+(.072+.102*moist)*(1-.39*compact)+sag*give-.22*abs(flow)
     let vz=(z-o[k+2])*(drag-friction)+friction*grid[h+2]/density+stiff*(rz-z)+flow*.14
+    // Packed hair settles against the head instead of standing off it. The body
+    // axis is enough of a direction; collide keeps the node out of the skin.
+    const inward=squeeze*give/sqrt(x*x+(z-10)**2+.0001)
+    vx-=inward*x;vz-=inward*(z-10)
     if(!braid)vx+=sat((grid[h-1]-grid[h+7])*scatter,-.029,.029)
     if(!braid)vz+=sat((grid[h-12288+3]-grid[h+12288+3])*scatter,-.029,.029)
     // Repel the nearest sampled guides in each clump using the same snapshot.
-    const spacing=6.4-3.1*moist
+    const spacing=(6.4-3.1*moist)*(1-pack*give)
     let sx=0,sy=0,sz=0
     if(braid&&!fringe){
      // A braid moves as one body. Every guide keeps its place among its neighbours,
@@ -172,6 +186,7 @@ export class Dynamics{
      const gain=.072*(spacing/sqrt(.04+d2)-1)
      vx+=gain*ax;vy+=gain*ay;vz+=gain*az
     }
+    let press=0
     if(f.mouse[0]<4000&&mouseForce){
      const dx=x*w[0]+y*w[1]+z*w[2]-f.mouse[0],dy=x*u[0]+y*u[1]+z*u[2]-f.mouse[1]
      const air=airOn,comb=f.grab&&f.tool===1
@@ -180,6 +195,7 @@ export class Dynamics{
      const d=(dx-along*f.motion[0])**2+(dy-along*f.motion[1])**2
      if(d<radius*radius){
       const f1=(1-d/(radius*radius))**2*(1-lock)
+      if(f.grab)press=f1*(air?squash.air:comb?squash.comb:dryer?squash.dryer:squash.hand)
       let tx=f.motion[0]*(comb?.29:.12),ty=f.motion[1]*(comb?.29:.12)
       if(comb){
        // A row of gaps across the travel axis gathers neighbouring fibres.
@@ -199,6 +215,10 @@ export class Dynamics{
       vx+=f1*(tx*w[0]+ty*u[0]);vy+=f1*(tx*w[1]+ty*u[1]);vz+=f1*(tx*w[2]+ty*u[2])
      }
     }
+    // Weight presses from the cell above and the one over it. Y goes down, so a
+    // row of cells is 48 away and a slot of the grid holds four numbers.
+    const load=sat(pile*(grid[h-192+3]+grid[h-384+3])+press+damp*moist)
+    p[k+3]=give+(load-give)*(load>give?squash.attack:squash.release)
     const s=min(1,(12-8*compact)/sqrt(vx*vx+vy*vy+vz*vz+.0001))
     o[k]=x+sx;o[k+1]=y+sy;o[k+2]=z+sz
     p[k]=x+vx*s+sx;p[k+1]=y+vy*s+sy;p[k+2]=z+vz*s+sz

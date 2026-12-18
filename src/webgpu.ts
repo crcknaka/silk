@@ -112,7 +112,11 @@ export class SilkGPU{
   if(g.shell)this.device.queue.writeBuffer(attr,g.count*18*16,g.shell as Float32Array<ArrayBuffer>)
   this.sample=g.rest.slice()
   this.readback=alloc(size,undefined,GPUBufferUsage.MAP_READ)
-  const pos=this.position=alloc(size,g.rest,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC),old=alloc(size,g.rest),hit=alloc(g.count*16),node=alloc(size*2)
+  // The solver keeps compaction in the w of a node, so the live buffers start
+  // from the rest shape with that slot cleared instead of a segment length.
+  const start=g.rest.slice()
+  for(let k=3;k<start.length;k+=4)start[k]=0
+  const pos=this.position=alloc(size,start,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC),old=alloc(size,start),hit=alloc(g.count*16),node=alloc(size*2)
   const strands=fibers(g.count,per)
   this.strands=alloc(strands.byteLength,strands,GPUBufferUsage.VERTEX)
   const group=(layout:GPUBindGroupLayout,items:GPUBuffer[])=>this.device.createBindGroup({layout,entries:items.map((buffer,binding)=>({binding,resource:{buffer}}))})

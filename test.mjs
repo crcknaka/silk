@@ -434,3 +434,71 @@ console.log('Max dynamic segment expansion',((maxStretch-1)*100).toFixed(3)+'%')
   console.log(tie===3?'Braid':'Two braids','mean radius',calm.toFixed(1),'mm, at most',loosest.toFixed(1),'mm under load, sway',sway.toFixed(0),'mm')
  }
 }
+
+// Compressible volume: the mass gives under load and springs back in about two seconds.
+{
+ const {squash,scalpFit,bodyShell}=lib.exports
+ // The shader carries its own copy of the constants. Both solvers must agree.
+ for(const [name,value] of Object.entries(squash)){
+  const m=wgsl.match(new RegExp('const squash'+name[0].toUpperCase()+name.slice(1)+'=(-?[\\d.]+);'))
+  assert(m,'compute.wgsl is missing squash'+name)
+  assert.equal(Number(m[1]),value,'squash.'+name+' differs from the shader')
+ }
+ const stock={...squash}
+ // Compaction switched off reproduces the solver of 3.9.
+ const rigid={weight:0,water:0,hand:0,comb:0,air:0,dryer:0,spring:0,pack:0,sag:0,squeeze:0}
+ const skull=scalpFit(mesh),body=bodyShell(mesh),guides=192,reach=68,at=250
+ let outside=0,inSkin=0
+ function solve(mode,wet,press,marks){
+  Object.assign(squash,stock,mode)
+  const g=groom(guides,{...signature,volume:1},skull,body);g.shell=body
+  if(wet)g.wet.fill(wet)
+  const S=new Dynamics(g),f={...frame(),...camera(0,0)},shots=[]
+  let tick=0
+  const run=n=>{for(let i=0;i<n;i++){
+   f.time+=1/120;S.step(f)
+   for(let k=3;k<S.pos.length;k+=4)if(!(S.pos[k]>=0&&S.pos[k]<=1))outside++
+   // The weakened spring must not let a node through the scalp.
+   if(tick++%10===0)for(let q=0;q<guides;q++)for(let j=4;j<N;j++){
+    const k=(q*N+j)*4
+    if(S.pos[k+1]>=234||g.rest[k+1]<=80)continue
+    inSkin=Math.max(inSkin,(1-Math.hypot(S.pos[k]/82,(S.pos[k+1]-110)/112,(S.pos[k+2]-4)/90))*110)
+   }
+  }}
+  run(360);shots.push(S.pos.slice())
+  if(!marks)return shots[0]
+  if(press)Object.assign(f,{tool:0,grab:true,radius:reach,mouse:[0,at,0]})
+  run(6);shots.push(S.pos.slice())
+  run(234);shots.push(S.pos.slice())
+  Object.assign(f,{grab:false,mouse:[5000,5000,0]})
+  for(let n=0;n<3;n++){run(240);shots.push(S.pos.slice())}
+  return shots
+ }
+ const held=solve(stock,0,true,true),loose=solve(stock,0,false,true)
+ // Guides the palm covers, picked on the untouched run so the choice is neutral.
+ const under=[]
+ for(let i=0;i<guides;i++)for(let j=4;j<N;j++){
+  const k=(i*N+j)*4
+  if(loose[0][k]**2+(loose[0][k+1]-at)**2<reach*reach)under.push(k)
+ }
+ assert(under.length>300,'the palm covers a part of the mass: '+under.length)
+ const grip=p=>{let s=0;for(const k of under)s+=Math.hypot(p[k],p[k+2]-10);return s/under.length}
+ const packed=i=>{let m=0;for(const k of under)m=Math.max(m,held[i][k+3]);return m}
+ const dent=i=>grip(loose[i])-grip(held[i])
+ assert.equal(outside,0,'compaction stays between 0 and 1')
+ assert(packed(0)<.4&&packed(1)>.6&&packed(2)>.95,'the palm packs the mass within 0.05 s: '+packed(1))
+ assert(dent(0)<.05&&dent(2)>2,'the mass sinks toward the head under the palm: '+dent(2))
+ assert(dent(3)<dent(2)*.8&&dent(4)<dent(2)*.7&&dent(4)>.05,'the volume returns over seconds, not at once: '+dent(3)+' '+dent(4))
+ assert(dent(5)<.9,'the volume comes back: '+dent(5))
+ // Water is a load of its own: wet hair loses more of its width than in 3.9.
+ const dry39=solve(rigid,0),wet39=solve(rigid,1),dryNow=solve(stock,0),wetNow=solve(stock,1)
+ const width=p=>{let m=0;for(let i=0;i<guides;i++)for(let j=4;j<N;j++)m=Math.max(m,Math.abs(p[(i*N+j)*4]));return m}
+ const was=width(dry39)-width(wet39),now=width(dryNow)-width(wetNow)
+ assert(was>5&&now>was+4,'wet hair sits closer to the head than in 3.9: '+was+' -> '+now)
+ assert(Math.abs(width(dryNow)-width(dry39))<3,'dry hair keeps the silhouette of 3.9')
+ assert(inSkin<.25,'no node is pushed through the scalp: '+inSkin)
+ Object.assign(squash,stock)
+ console.log('Compaction: palm packs to',packed(2).toFixed(2),'in 2 s, mass sinks',dent(2).toFixed(2),
+  'mm, back to',dent(4).toFixed(2),'mm after 2 s and',dent(5).toFixed(2),'mm after 6 s')
+ console.log('Wet hair narrows by',was.toFixed(1),'mm in 3.9 and',now.toFixed(1),'mm now; deepest reach into the scalp',inSkin.toFixed(2),'mm')
+}
